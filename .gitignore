@@ -46,13 +46,9 @@ ui-debug.log
 database-debug.log
 .firebase/
 
-# Backups and Storage
-storage/backups/
-storage/student_backups/
-storage/data/
-storage/uploads/
-storage/profiles/
-storage/exam_proctoring/
+# Backups and Storage (never push local data, uploads, or backups)
+storage/
+backend/routes/*.json
 
 # Root temporary design screenshots
 frontend/*.png
