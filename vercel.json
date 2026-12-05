@@ -2,15 +2,15 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://rochester-modeling-sunset-ensure.trycloudflare.com/api/:path*"
+      "destination": "https://britney-critics-grain-amplifier.trycloudflare.com/api/:path*"
     },
     {
       "source": "/health",
-      "destination": "https://rochester-modeling-sunset-ensure.trycloudflare.com/health"
+      "destination": "https://britney-critics-grain-amplifier.trycloudflare.com/health"
     },
     {
       "source": "/uploads/:path*",
-      "destination": "https://rochester-modeling-sunset-ensure.trycloudflare.com/uploads/:path*"
+      "destination": "https://britney-critics-grain-amplifier.trycloudflare.com/uploads/:path*"
     },
     {
       "source": "/(.*)",
