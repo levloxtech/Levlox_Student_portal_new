@@ -172,6 +172,8 @@ export default function PortalStudentsManager({ allStudents = [], batches = [], 
         batch_name: targetBatch.name,
         batch_id: targetBatch.id,
         isPortalOnly: false,
+        isFreeEnrollment: false,
+        enrollmentSource: 'admin_transferred',
         transferredAt: new Date().toISOString()
       };
 

@@ -11,7 +11,7 @@ import {
   User, Mail, Phone, Lock, EyeOff, Camera, Save, Shield, Menu,
   Calendar, Timer, Sparkles, FastForward, CheckCheck, History, ArrowUpRight, UserCheck,
   Globe, ArrowLeft, ArrowRight, Upload, Image as ImageIcon, UploadCloud, MessageSquare, Tag, Ticket, Laptop,
-  Check, FolderGit2, Briefcase
+  Check, FolderGit2, Briefcase, ClipboardCheck
 } from 'lucide-react';
 import CustomModal from '../components/Modal';
 import FilterBar from '../components/FilterBar';
@@ -30,6 +30,7 @@ import IndustrialProjectsManager from '../components/IndustrialProjectsManager';
 import HeroBannerVideoManager from '../components/HeroBannerVideoManager';
 import InternshipExamManager from '../components/InternshipExamManager';
 import YearlyMembersVaultManager from '../components/YearlyMembersVaultManager';
+import BatchAssessmentsManager from '../components/BatchAssessmentsManager';
 import DesktopOnlyGate from '../components/DesktopOnlyGate';
 import { isMobileDevice } from '../utils/device';
 import { useAuth } from '../context/AuthContext';
@@ -2073,6 +2074,33 @@ const AdminDashboard = () => {
   // Sidebar collapsible state
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const isAcademyShowcaseTab = ['testimonials', 'academy-projects', 'industrial-projects', 'portfolio-projects', 'hero-banner'].includes(activeTab);
+  const [academyMenuOpen, setAcademyMenuOpen] = useState(isAcademyShowcaseTab);
+  const isClassesGroupTab = ['live-classes', 'attendance', 'recorded-classes', 'announcements', 'assignments', 'assessments'].includes(activeTab);
+  const [classesMenuOpen, setClassesMenuOpen] = useState(isClassesGroupTab);
+
+  useEffect(() => {
+    if (isAcademyShowcaseTab) {
+      setAcademyMenuOpen(true);
+    }
+    if (isClassesGroupTab) {
+      setClassesMenuOpen(true);
+    }
+  }, [isAcademyShowcaseTab, isClassesGroupTab]);
+
+  // Top-right Admin Profile dropdown (holds Settings & Logout)
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const profileMenuRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (e) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target)) {
+        setProfileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
 
   // Modals
   const [editingStudent, setEditingStudent] = useState(null);
@@ -2111,7 +2139,29 @@ const AdminDashboard = () => {
   const [createCompany, setCreateCompany] = useState('');
   const [createStatus, setCreateStatus] = useState('active');
 
-  // Attendance Sheet & Calendar States
+  // Attendance Sheet & Calendar States (exclude ONLY the Portal Students batch)
+  const isPortalOnlyBatch = (b) => {
+    if (!b) return false;
+    const id = String(b.id || b.uid || b.batchId || '').toLowerCase().trim();
+    const name = String(b.name || '').toLowerCase().trim();
+    const code = String(b.code || '').toLowerCase().trim();
+    return Boolean(
+      b.isPortalOnly === true ||
+      id === 'batch_portal_students' ||
+      code === 'portal-std' ||
+      name === 'portal students'
+    );
+  };
+  const isPortalOnlyStudent = (s) => {
+    if (!s) return false;
+    const bId = String(s.batch_id || s.batchId || '').toLowerCase().trim();
+    const bName = String(s.batch_name || s.batchName || s.batch || '').toLowerCase().trim();
+    return Boolean(
+      s.isPortalOnly === true ||
+      bId === 'batch_portal_students' ||
+      bName === 'portal students'
+    );
+  };
   const [attCourse, setAttCourse] = useState('');
   const [attBatchId, setAttBatchId] = useState('');
   const [attendanceRecords, setAttendanceRecords] = useState([]);
@@ -2224,6 +2274,12 @@ const AdminDashboard = () => {
 
   // Compute filtered datasets for client-side filtered tabs
   const filteredAttSheets = attSheetsHistory.filter(sheet => {
+    const sheetBatchId = String(sheet.batch_id || sheet.batchId || '').toLowerCase().trim();
+    const sheetBatchName = String(sheet.batch_name || '').toLowerCase().trim();
+    if (sheetBatchId === 'batch_portal_students' || sheetBatchName === 'portal students') {
+      return false;
+    }
+
     const query = attSearchQuery.toLowerCase();
     const matchesSearch = !query ||
       (sheet.batch_name || '').toLowerCase().includes(query) ||
@@ -3875,19 +3931,25 @@ const AdminDashboard = () => {
       setAttendanceRecords([]);
       return;
     }
+    const targetBatchObj = batches.find(b => b.id === batchId || b.code === batchId || b.batchId === batchId);
+    if (isPortalOnlyBatch(targetBatchObj) || String(batchId).toLowerCase() === 'batch_portal_students') {
+      setAttendanceRecords([]);
+      return;
+    }
     setLoading(true);
     try {
       const records = await getAttendanceByBatchAndDate(batchId, dateVal);
       // Fetch assigned students for the batch
       let batchStudents = await getStudentsByBatch(batchId).catch(() => []);
 
-      const batchObj = batches.find(b => b.id === batchId || b.code === batchId || b.batchId === batchId);
+      const batchObj = targetBatchObj;
       const bCode = batchObj?.code || batchObj?.batchId;
       const bName = batchObj?.name;
       const sIds = Array.isArray(batchObj?.student_ids) ? batchObj.student_ids : [];
 
       if (!batchStudents || batchStudents.length === 0) {
         batchStudents = students.filter(s => {
+          if (isPortalOnlyStudent(s)) return false;
           const sBId = s.batch_id || s.batchId;
           if (sBId && sBId === batchId) return true;
           if (bCode && sBId && sBId === bCode) return true;
@@ -3895,6 +3957,8 @@ const AdminDashboard = () => {
           if (sIds.includes(s.id) || sIds.includes(s.uid)) return true;
           return false;
         });
+      } else {
+        batchStudents = batchStudents.filter(s => !isPortalOnlyStudent(s));
       }
 
       const recordMap = {};
@@ -4660,54 +4724,133 @@ const AdminDashboard = () => {
             </span>
           </button>
 
-          <button className={`sidebar-link ${activeTab === 'live-classes' ? 'active' : ''}`} onClick={() => handleNavTabClick('live-classes')}>
-            <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-              <Video size={18} />
-              {hasUpcomingLiveClasses && (
-                <span style={{
-                  position: 'absolute',
-                  top: -2,
-                  right: -3,
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  backgroundColor: '#EF4444',
-                  boxShadow: '0 0 8px #EF4444',
-                  animation: 'pulse-dot 1.5s infinite'
-                }} />
-              )}
-            </div>
-            <span className="sidebar-link-text" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
-              Live Classes
-              {hasUpcomingLiveClasses && (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 800, color: '#EF4444', background: 'rgba(239,68,68,0.15)', padding: '2px 7px', borderRadius: 12 }}>
-                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#EF4444', animation: 'pulse-dot 1.5s infinite' }} />
-                  LIVE
-                </span>
-              )}
+          {/* Single Classes & Learning Group (Live Classes, Attendance, Recorded Classes, Announcements, Assignments) */}
+          <button
+            type="button"
+            className={`sidebar-link ${isClassesGroupTab ? 'active' : ''}`}
+            onClick={() => {
+              setClassesMenuOpen(prev => !prev);
+              if (!isClassesGroupTab) {
+                handleNavTabClick('live-classes');
+              }
+            }}
+            style={{ justifyContent: 'space-between' }}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', flexShrink: 0 }}>
+                <Video size={18} />
+                {hasUpcomingLiveClasses && (
+                  <span style={{
+                    position: 'absolute',
+                    top: -2,
+                    right: -3,
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    backgroundColor: '#EF4444',
+                    boxShadow: '0 0 8px #EF4444',
+                    animation: 'pulse-dot 1.5s infinite'
+                  }} />
+                )}
+              </div>
+              <span className="sidebar-link-text">Classes &amp; Learning</span>
             </span>
+            {!sidebarCollapsed && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                {hasUpcomingLiveClasses && (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, fontWeight: 800, color: '#EF4444', background: 'rgba(239,68,68,0.15)', padding: '2px 7px', borderRadius: 12 }}>
+                    <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#EF4444', animation: 'pulse-dot 1.5s infinite' }} />
+                    LIVE
+                  </span>
+                )}
+                <ChevronDown
+                  size={15}
+                  style={{
+                    transform: classesMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                    transition: 'transform 0.2s ease'
+                  }}
+                />
+              </span>
+            )}
           </button>
 
-          <button className={`sidebar-link ${activeTab === 'attendance' ? 'active' : ''}`} onClick={() => handleNavTabClick('attendance', () => setCurrentPage(1))}>
-            <Percent size={18} />
-            <span className="sidebar-link-text">Attendance</span>
-          </button>
+          {classesMenuOpen && !sidebarCollapsed && (
+            <div style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 3,
+              paddingLeft: 14,
+              margin: '2px 0 6px 14px',
+              borderLeft: '2px solid #E2E8F0'
+            }}>
+              <button
+                type="button"
+                className={`sidebar-link ${activeTab === 'live-classes' ? 'active' : ''}`}
+                onClick={() => handleNavTabClick('live-classes')}
+                style={{ padding: '8px 12px', fontSize: 13 }}
+              >
+                <Video size={15} />
+                <span className="sidebar-link-text" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                  Live Classes
+                  {hasUpcomingLiveClasses && (
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 9.5, fontWeight: 800, color: '#EF4444', background: 'rgba(239,68,68,0.12)', padding: '1px 6px', borderRadius: 10 }}>
+                      LIVE
+                    </span>
+                  )}
+                </span>
+              </button>
 
-          <button className={`sidebar-link ${activeTab === 'recorded-classes' ? 'active' : ''}`} onClick={() => handleNavTabClick('recorded-classes')}>
-            <PlayCircle size={18} />
-            <span className="sidebar-link-text">Recorded Classes</span>
-          </button>
+              <button
+                type="button"
+                className={`sidebar-link ${activeTab === 'attendance' ? 'active' : ''}`}
+                onClick={() => handleNavTabClick('attendance', () => setCurrentPage(1))}
+                style={{ padding: '8px 12px', fontSize: 13 }}
+              >
+                <Percent size={15} />
+                <span className="sidebar-link-text">Attendance</span>
+              </button>
 
+              <button
+                type="button"
+                className={`sidebar-link ${activeTab === 'recorded-classes' ? 'active' : ''}`}
+                onClick={() => handleNavTabClick('recorded-classes')}
+                style={{ padding: '8px 12px', fontSize: 13 }}
+              >
+                <PlayCircle size={15} />
+                <span className="sidebar-link-text">Recorded Classes</span>
+              </button>
 
-          <button className={`sidebar-link ${activeTab === 'announcements' ? 'active' : ''}`} onClick={() => handleNavTabClick('announcements')}>
-            <Megaphone size={18} />
-            <span className="sidebar-link-text">Announcements</span>
-          </button>
+              <button
+                type="button"
+                className={`sidebar-link ${activeTab === 'announcements' ? 'active' : ''}`}
+                onClick={() => handleNavTabClick('announcements')}
+                style={{ padding: '8px 12px', fontSize: 13 }}
+              >
+                <Megaphone size={15} />
+                <span className="sidebar-link-text">Announcements</span>
+              </button>
 
-          <button className={`sidebar-link ${activeTab === 'assignments' ? 'active' : ''}`} onClick={() => handleNavTabClick('assignments')}>
-            <FileText size={18} />
-            <span className="sidebar-link-text">Assignments</span>
-          </button>
+              <button
+                type="button"
+                className={`sidebar-link ${activeTab === 'assignments' ? 'active' : ''}`}
+                onClick={() => handleNavTabClick('assignments')}
+                style={{ padding: '8px 12px', fontSize: 13 }}
+              >
+                <FileText size={15} />
+                <span className="sidebar-link-text">Assignments</span>
+              </button>
+
+              <button
+                type="button"
+                className={`sidebar-link ${activeTab === 'assessments' ? 'active' : ''}`}
+                onClick={() => handleNavTabClick('assessments')}
+                style={{ padding: '8px 12px', fontSize: 13 }}
+              >
+                <ClipboardCheck size={15} />
+                <span className="sidebar-link-text">Assessments</span>
+              </button>
+            </div>
+          )}
 
           <button className={`sidebar-link ${activeTab === 'fees-management' ? 'active' : ''}`} onClick={() => handleNavTabClick('fees-management', () => setCurrentPage(1))}>
             <Wallet size={18} />
@@ -4734,25 +4877,74 @@ const AdminDashboard = () => {
             <span className="sidebar-link-text">Master Data</span>
           </button>
 
-          <button className={`sidebar-link ${activeTab === 'settings' ? 'active' : ''}`} onClick={() => handleNavTabClick('settings')}>
-            <Settings size={18} />
-            <span className="sidebar-link-text">Settings</span>
+          {/* Single Academy Showcase Group (Testimonials, Projects, Hero Banner Video) */}
+          <button
+            type="button"
+            className={`sidebar-link ${isAcademyShowcaseTab ? 'active' : ''}`}
+            onClick={() => {
+              setAcademyMenuOpen(prev => !prev);
+              if (!isAcademyShowcaseTab) {
+                handleNavTabClick('testimonials');
+              }
+            }}
+            style={{ justifyContent: 'space-between' }}
+          >
+            <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Globe size={18} />
+              <span className="sidebar-link-text">Academy Showcase</span>
+            </span>
+            {!sidebarCollapsed && (
+              <ChevronDown
+                size={15}
+                style={{
+                  transform: academyMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transition: 'transform 0.2s ease',
+                  flexShrink: 0
+                }}
+              />
+            )}
           </button>
 
-          <button className={`sidebar-link ${activeTab === 'testimonials' ? 'active' : ''}`} onClick={() => handleNavTabClick('testimonials')}>
-            <Video size={18} />
-            <span className="sidebar-link-text">Academy Testimonials</span>
-          </button>
+          {academyMenuOpen && !sidebarCollapsed && (
+            <div style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 3,
+              paddingLeft: 14,
+              margin: '2px 0 6px 14px',
+              borderLeft: '2px solid #E2E8F0'
+            }}>
+              <button
+                type="button"
+                className={`sidebar-link ${activeTab === 'testimonials' ? 'active' : ''}`}
+                onClick={() => handleNavTabClick('testimonials')}
+                style={{ padding: '8px 12px', fontSize: 13 }}
+              >
+                <Video size={15} />
+                <span className="sidebar-link-text">Academy Testimonials</span>
+              </button>
 
-          <button className={`sidebar-link ${activeTab === 'academy-projects' ? 'active' : ''}`} onClick={() => handleNavTabClick('academy-projects')}>
-            <FolderGit2 size={18} />
-            <span className="sidebar-link-text">Academy Projects</span>
-          </button>
+              <button
+                type="button"
+                className={`sidebar-link ${['academy-projects', 'industrial-projects', 'portfolio-projects'].includes(activeTab) ? 'active' : ''}`}
+                onClick={() => handleNavTabClick('academy-projects')}
+                style={{ padding: '8px 12px', fontSize: 13 }}
+              >
+                <FolderGit2 size={15} />
+                <span className="sidebar-link-text">Academy Projects</span>
+              </button>
 
-          <button className={`sidebar-link ${activeTab === 'hero-banner' ? 'active' : ''}`} onClick={() => handleNavTabClick('hero-banner')}>
-            <PlayCircle size={18} />
-            <span className="sidebar-link-text">Hero Banner Video</span>
-          </button>
+              <button
+                type="button"
+                className={`sidebar-link ${activeTab === 'hero-banner' ? 'active' : ''}`}
+                onClick={() => handleNavTabClick('hero-banner')}
+                style={{ padding: '8px 12px', fontSize: 13 }}
+              >
+                <PlayCircle size={15} />
+                <span className="sidebar-link-text">Hero Banner Video</span>
+              </button>
+            </div>
+          )}
 
           <button className={`sidebar-link ${activeTab === 'internship-exam' ? 'active' : ''}`} onClick={() => handleNavTabClick('internship-exam')}>
             <Award size={18} />
@@ -4793,15 +4985,174 @@ const AdminDashboard = () => {
 
           <div className="navbar-actions" style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
             <NotificationBell userId={currentUser?.uid || uid} userRole="admin" />
-            <div className="user-profile-badge">
-              <div className="avatar">{user.name ? user.name[0].toUpperCase() : 'A'}</div>
-              <div className="profile-info">
-                <span className="profile-name">{user.name}</span>
-                <span className="profile-role">Portal Administrator</span>
-              </div>
+            <div ref={profileMenuRef} style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="user-profile-badge"
+                onClick={() => setProfileMenuOpen(prev => !prev)}
+                style={{
+                  background: 'transparent',
+                  border: '1px solid transparent',
+                  cursor: 'pointer',
+                  padding: '4px 10px',
+                  borderRadius: 12,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  transition: 'background 0.15s ease'
+                }}
+              >
+                <div className="avatar">{user.name ? user.name[0].toUpperCase() : 'A'}</div>
+                <div className="profile-info" style={{ textAlign: 'left' }}>
+                  <span className="profile-name">{user.name || 'Super Admin'}</span>
+                  <span className="profile-role">Portal Administrator</span>
+                </div>
+                <ChevronDown
+                  size={15}
+                  color="#64748B"
+                  style={{
+                    transform: profileMenuOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                    transition: 'transform 0.18s ease',
+                    marginLeft: 2
+                  }}
+                />
+              </button>
+
+              {profileMenuOpen && (
+                <div style={{
+                  position: 'absolute',
+                  top: 'calc(100% + 8px)',
+                  right: 0,
+                  minWidth: 220,
+                  background: '#FFFFFF',
+                  border: '1px solid #E2E8F0',
+                  borderRadius: 14,
+                  boxShadow: '0 14px 36px rgba(15, 23, 42, 0.14)',
+                  padding: 8,
+                  zIndex: 100
+                }}>
+                  <div style={{
+                    padding: '8px 12px 10px',
+                    borderBottom: '1px solid #F1F5F9',
+                    marginBottom: 6
+                  }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0F172A' }}>
+                      {user.name || 'Super Admin'}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2, wordBreak: 'break-all' }}>
+                      {user.email || 'levloxtech@gmail.com'}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      handleNavTabClick('settings');
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '9px 12px',
+                      background: activeTab === 'settings' ? '#EFF6FF' : 'transparent',
+                      border: 'none',
+                      borderRadius: 9,
+                      textAlign: 'left',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: activeTab === 'settings' ? '#2563EB' : '#1E293B',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 9
+                    }}
+                  >
+                    <Settings size={15} />
+                    <span>Settings</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      handleLogout();
+                    }}
+                    style={{
+                      width: '100%',
+                      padding: '9px 12px',
+                      background: 'transparent',
+                      border: 'none',
+                      borderRadius: 9,
+                      textAlign: 'left',
+                      fontSize: 13,
+                      fontWeight: 700,
+                      color: '#EF4444',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 9,
+                      marginTop: 2
+                    }}
+                  >
+                    <LogOut size={15} />
+                    <span>Logout</span>
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         </header>
+
+        {/* Classes & Learning Unified Sub-Navigation */}
+        {isClassesGroupTab && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            flexWrap: 'wrap',
+            background: '#FFFFFF',
+            border: '1px solid #E2E8F0',
+            borderRadius: 14,
+            padding: 8,
+            marginBottom: 20,
+            boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)'
+          }}>
+            {[
+              { id: 'live-classes', label: 'Live Classes', icon: Video },
+              { id: 'attendance', label: 'Attendance', icon: Percent, extra: () => setCurrentPage(1) },
+              { id: 'recorded-classes', label: 'Recorded Classes', icon: PlayCircle },
+              { id: 'announcements', label: 'Announcements', icon: Megaphone },
+              { id: 'assignments', label: 'Assignments', icon: FileText },
+              { id: 'assessments', label: 'Assessments', icon: ClipboardCheck },
+            ].map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleNavTabClick(item.id, item.extra)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 7,
+                    padding: '9px 16px',
+                    borderRadius: 10,
+                    border: 'none',
+                    cursor: 'pointer',
+                    fontSize: 13,
+                    fontWeight: 750,
+                    background: isActive ? 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)' : 'transparent',
+                    color: isActive ? '#FFFFFF' : '#475569',
+                    boxShadow: isActive ? '0 4px 12px rgba(37, 99, 235, 0.25)' : 'none',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <Icon size={15} /> {item.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
 
 
@@ -5835,8 +6186,8 @@ const AdminDashboard = () => {
                                   {isPendingVerification
                                     ? 'Pending Email Verification'
                                     : (isActive && !isActuallyExpired
-                                        ? `Active (${daysLeft !== null ? `${daysLeft}d left` : `${student.accessDays || student.validityDays || 90}d`})`
-                                        : 'Deactivated (Expired)')
+                                      ? `Active (${daysLeft !== null ? `${daysLeft}d left` : `${student.accessDays || student.validityDays || 90}d`})`
+                                      : 'Deactivated (Expired)')
                                   }
                                 </span>
                               );
@@ -6373,10 +6724,14 @@ const AdminDashboard = () => {
               .map(s => s.date)
           );
 
+          // Exclude ONLY Portal Students batch from Attendance
+          const attendanceBatches = batches.filter(b => !isPortalOnlyBatch(b));
+          const attendanceCourses = Array.from(new Set(attendanceBatches.map(b => b.course_name))).filter(Boolean);
+
           // Filter batches by selected Course dropdown
           const filteredBatchOptions = attCourse
-            ? batches.filter(b => b.course_name === attCourse)
-            : batches;
+            ? attendanceBatches.filter(b => b.course_name === attCourse)
+            : attendanceBatches;
 
           return (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', width: '100%' }}>
@@ -6395,7 +6750,7 @@ const AdminDashboard = () => {
                       setAttendanceRecords([]);
                       setAttendancePage(1);
                     },
-                    options: Array.from(new Set(batches.map(b => b.course_name))).filter(Boolean).map(c => ({ value: c, label: c }))
+                    options: attendanceCourses.map(c => ({ value: c, label: c }))
                   },
                   {
                     label: 'Batch',
@@ -6404,7 +6759,7 @@ const AdminDashboard = () => {
                       setAttBatchFilter(val);
                       handleBatchChange({ target: { value: val } });
                     },
-                    options: (attCourse ? batches.filter(b => b.course_name === attCourse) : batches).map(b => ({ value: b.id, label: b.name }))
+                    options: (attCourse ? attendanceBatches.filter(b => b.course_name === attCourse) : attendanceBatches).map(b => ({ value: b.id, label: b.name }))
                   },
                   {
                     label: 'Attendance Status',
@@ -6435,20 +6790,29 @@ const AdminDashboard = () => {
                 <div className="dashboard-card-section" style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', borderBottom: '1px solid var(--border-light)', paddingBottom: '14px' }}>
                     <div>
-                      <h3 style={{ fontSize: '18px', fontWeight: 800, margin: 0, color: 'var(--text-primary)' }}>
-                        Attendance Sheet — {batches.find(b => b.id === attBatchId)?.name || 'Select Batch'}
+                      <h3 style={{ fontSize: '18px', fontWeight: 800, margin: 0, color: '#0F172A' }}>
+                        Attendance Sheet — {attendanceBatches.find(b => b.id === attBatchId)?.name || 'Select Batch'}
                       </h3>
-                      <span style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                      <span style={{ fontSize: '13px', color: '#475569', fontWeight: 600 }}>
                         Class Date: <strong style={{ color: 'var(--primary-color)' }}>{attendanceDate}</strong>
                       </span>
                     </div>
 
                     {/* Batch Selection Controls */}
                     <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
-                      <div style={{ minWidth: '160px' }}>
+                      <div style={{ minWidth: '190px' }}>
                         <select
                           className="form-select"
-                          style={{ height: '38px', fontSize: '13px', width: '100%', background: 'white' }}
+                          style={{
+                            height: '40px',
+                            padding: '6px 32px 6px 12px',
+                            lineHeight: 1.35,
+                            fontSize: '13px',
+                            fontWeight: 600,
+                            color: '#0F172A',
+                            width: '100%',
+                            backgroundColor: '#FFFFFF'
+                          }}
                           value={attCourse}
                           onChange={(e) => {
                             const val = e.target.value;
@@ -6459,16 +6823,26 @@ const AdminDashboard = () => {
                           }}
                         >
                           <option value="">-- All Courses --</option>
-                          {courseTitles.map((c, i) => (
+                          {attendanceCourses.map((c, i) => (
                             <option key={i} value={c}>{c}</option>
                           ))}
                         </select>
                       </div>
 
-                      <div style={{ minWidth: '200px' }}>
+                      <div style={{ minWidth: '220px' }}>
                         <select
                           className="form-select"
-                          style={{ height: '38px', fontSize: '13px', width: '100%', fontWeight: 700, borderColor: 'var(--primary-color)', background: 'white' }}
+                          style={{
+                            height: '40px',
+                            padding: '6px 32px 6px 12px',
+                            lineHeight: 1.35,
+                            fontSize: '13px',
+                            fontWeight: 700,
+                            color: '#0F172A',
+                            width: '100%',
+                            borderColor: 'var(--primary-color)',
+                            backgroundColor: '#FFFFFF'
+                          }}
                           value={attBatchId}
                           onChange={(e) => handleBatchChange(e)}
                         >
@@ -6557,10 +6931,10 @@ const AdminDashboard = () => {
                                         ) : null}
                                       </div>
                                     </td>
-                                    <td><span style={{ fontSize: '12.5px', color: 'var(--text-secondary)' }}>{rec.phone || 'N/A'}</span></td>
-                                    <td><span style={{ fontSize: '12.5px' }}>{rec.course}</span></td>
+                                    <td><span style={{ fontSize: '12.5px', fontWeight: 600, color: '#334155' }}>{rec.phone || 'N/A'}</span></td>
+                                    <td><span style={{ fontSize: '12.5px', fontWeight: 600, color: '#1E293B' }}>{rec.course}</span></td>
                                     <td style={{ textAlign: 'center' }}>
-                                      <div style={{ display: 'inline-flex', gap: '8px', background: 'var(--surface-alt)', padding: '4px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
+                                      <div style={{ display: 'inline-flex', gap: '8px', background: '#F8FAFC', padding: '4px', borderRadius: '8px', border: '1px solid #CBD5E1' }}>
                                         <button
                                           type="button"
                                           onClick={() => handleStatusChange(sId, 'Present')}
@@ -6572,8 +6946,8 @@ const AdminDashboard = () => {
                                             fontSize: '12px',
                                             cursor: 'pointer',
                                             transition: 'all 0.2s ease',
-                                            background: isPresent ? 'var(--success-color)' : 'transparent',
-                                            color: isPresent ? '#FFFFFF' : 'var(--text-secondary)',
+                                            background: isPresent ? '#10B981' : '#FFFFFF',
+                                            color: isPresent ? '#FFFFFF' : '#334155',
                                             boxShadow: isPresent ? '0 2px 4px rgba(16,185,129,0.3)' : 'none',
                                           }}
                                         >
@@ -6590,8 +6964,8 @@ const AdminDashboard = () => {
                                             fontSize: '12px',
                                             cursor: 'pointer',
                                             transition: 'all 0.2s ease',
-                                            background: isAbsent ? 'var(--danger-color)' : 'transparent',
-                                            color: isAbsent ? '#FFFFFF' : 'var(--text-secondary)',
+                                            background: isAbsent ? '#EF4444' : '#FFFFFF',
+                                            color: isAbsent ? '#FFFFFF' : '#334155',
                                             boxShadow: isAbsent ? '0 2px 4px rgba(239,68,68,0.3)' : 'none',
                                           }}
                                         >
@@ -8612,6 +8986,92 @@ const AdminDashboard = () => {
           </div>
         )}
 
+        {/* Academy Showcase Unified Sub-Navigation (Testimonials / Projects / Hero Video) */}
+        {isAcademyShowcaseTab && (
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            flexWrap: 'wrap',
+            background: '#FFFFFF',
+            border: '1px solid #E2E8F0',
+            borderRadius: 14,
+            padding: 8,
+            marginBottom: 20,
+            boxShadow: '0 2px 8px rgba(15, 23, 42, 0.04)'
+          }}>
+            <button
+              type="button"
+              onClick={() => handleNavTabClick('testimonials')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+                padding: '9px 16px',
+                borderRadius: 10,
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: 13,
+                fontWeight: 750,
+                background: activeTab === 'testimonials' ? 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)' : 'transparent',
+                color: activeTab === 'testimonials' ? '#FFFFFF' : '#475569',
+                boxShadow: activeTab === 'testimonials' ? '0 4px 12px rgba(37, 99, 235, 0.25)' : 'none',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <Video size={15} /> Academy Testimonials
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleNavTabClick('academy-projects')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+                padding: '9px 16px',
+                borderRadius: 10,
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: 13,
+                fontWeight: 750,
+                background: ['academy-projects', 'industrial-projects', 'portfolio-projects'].includes(activeTab)
+                  ? 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)'
+                  : 'transparent',
+                color: ['academy-projects', 'industrial-projects', 'portfolio-projects'].includes(activeTab) ? '#FFFFFF' : '#475569',
+                boxShadow: ['academy-projects', 'industrial-projects', 'portfolio-projects'].includes(activeTab)
+                  ? '0 4px 12px rgba(37, 99, 235, 0.25)'
+                  : 'none',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <FolderGit2 size={15} /> Academy Projects
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleNavTabClick('hero-banner')}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 7,
+                padding: '9px 16px',
+                borderRadius: 10,
+                border: 'none',
+                cursor: 'pointer',
+                fontSize: 13,
+                fontWeight: 750,
+                background: activeTab === 'hero-banner' ? 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)' : 'transparent',
+                color: activeTab === 'hero-banner' ? '#FFFFFF' : '#475569',
+                boxShadow: activeTab === 'hero-banner' ? '0 4px 12px rgba(37, 99, 235, 0.25)' : 'none',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <PlayCircle size={15} /> Hero Banner Video
+            </button>
+          </div>
+        )}
+
         {/* Academy Testimonials & Video Proofs Tab */}
         {activeTab === 'testimonials' && (
           <AcademyTestimonialsManager />
@@ -8653,6 +9113,15 @@ const AdminDashboard = () => {
         {/* 1-Year Machine Learning Member Vault Manager Tab */}
         {activeTab === 'yearly-vault' && (
           <YearlyMembersVaultManager />
+        )}
+
+        {/* Batch Assessments & Question Builder Tab */}
+        {activeTab === 'assessments' && (
+          <BatchAssessmentsManager
+            batches={batches}
+            userRole="admin"
+            userProfile={user}
+          />
         )}
       </main>
 
@@ -10657,7 +11126,7 @@ const AdminDashboard = () => {
                           {availableAccessRecordings.map((item) => {
                             const isSelected = batchAccessibleCourses.some(
                               c => c.toLowerCase() === item.name.toLowerCase() ||
-                                   (item.courseName && c.toLowerCase() === item.courseName.toLowerCase())
+                                (item.courseName && c.toLowerCase() === item.courseName.toLowerCase())
                             );
                             return (
                               <button

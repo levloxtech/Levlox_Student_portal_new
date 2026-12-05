@@ -19,6 +19,8 @@ import DesktopOnlyGate from '../components/DesktopOnlyGate';
 import MembershipRenewalModal from '../components/MembershipRenewalModal';
 import StudentYearlyVaultView from '../components/StudentYearlyVaultView';
 import StudentReferralView from '../components/StudentReferralView';
+import StudentAssessmentsView from '../components/StudentAssessmentsView';
+import PortalStudentDashboard from '../components/PortalStudentDashboard';
 import { isMobileDevice } from '../utils/device';
 import { CardSkeleton, DashboardSkeleton } from '../components/Skeleton';
 import levloxLogo from '../assets/levlox-logo.png';
@@ -273,7 +275,13 @@ const StudentDashboard = () => {
   // Stable fallback — a fresh `{}` each render would invalidate every memo
   // and query key that depends on `user`.
   const user = userProfile || EMPTY_PROFILE;
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('tab') || 'dashboard';
+    } catch {
+      return 'dashboard';
+    }
+  });
   const queryClient = useQueryClient();
 
   // Modal and dropdown states
@@ -364,9 +372,9 @@ const StudentDashboard = () => {
         getAttendanceForStudent(uid).catch(() => []),
       ]);
 
-      const studentDoc = (allStudents || []).find(s => 
-        s.id === uid || 
-        s.uid === uid || 
+      const studentDoc = (allStudents || []).find(s =>
+        s.id === uid ||
+        s.uid === uid ||
         (userProfile?.rollNumber && s.rollNumber === userProfile.rollNumber) ||
         (user?.rollNumber && s.rollNumber === user.rollNumber) ||
         (userProfile?.email && s.email === userProfile.email)
@@ -627,6 +635,29 @@ const StudentDashboard = () => {
   const [showRenewalModal, setShowRenewalModal] = useState(false);
   const autoRenewalPromptedRef = useRef(false);
 
+  const isFreePortalUser = Boolean(
+    isPortalBatch &&
+    (userProfile?.isFreeEnrollment === true || user?.isFreeEnrollment === true || userProfile?.enrollmentSource === 'academy_free' || user?.enrollmentSource === 'academy_free')
+  );
+
+  const studentEmailForAssessments = (studentDoc?.email || userProfile?.email || user?.email || '').toLowerCase().trim();
+  const { data: portalAssessmentsFeed } = useQuery({
+    queryKey: ['portalStudentAssessments', studentEmailForAssessments, studentBatchId, studentBatchName],
+    queryFn: async () => {
+      if (!studentEmailForAssessments) return { assessments: [], results: [] };
+      const qs = new URLSearchParams({
+        email: studentEmailForAssessments,
+        batchId: studentBatchId || '',
+        batchName: studentBatchName || ''
+      });
+      const res = await fetch(`/api/assessments/student/feed?${qs.toString()}`);
+      if (!res.ok) return { assessments: [], results: [] };
+      return res.json();
+    },
+    enabled: Boolean(isPortalBatch && studentEmailForAssessments),
+    staleTime: 1000 * 60 * 2
+  });
+
   // Live Exam Eligibility & 7-Day Cooldown state
   const [examEligibility, setExamEligibility] = useState(null);
   const [examConfig, setExamConfig] = useState(null);
@@ -635,7 +666,7 @@ const StudentDashboard = () => {
     fetch('/api/internship-exam/config')
       .then(r => r.json())
       .then(d => { if (d.success) setExamConfig(d); })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -644,7 +675,7 @@ const StudentDashboard = () => {
       fetch(`/api/internship-exam/eligibility/${encodeURIComponent(studentEmail)}`)
         .then(r => r.json())
         .then(d => { if (d.success) setExamEligibility(d); })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, [currentStudent?.email, user?.email, userProfile?.email]);
 
@@ -656,9 +687,11 @@ const StudentDashboard = () => {
   );
   const nextSprintWeek = currentSprintWeek + 1;
   const weeklyOfferPrice = Number(
+    currentStudent?.membership?.monthlyPrice ||
     currentStudent?.membership?.weeklyPrice ||
+    user?.membership?.monthlyPrice ||
     user?.membership?.weeklyPrice ||
-    299
+    499
   );
 
   // Auto-renewal prompt on mount removed so courses and recordings remain open without blocking popups
@@ -666,12 +699,7 @@ const StudentDashboard = () => {
     // Only opened when student clicks to renew or views locked Internship Hub
   }, [isMembershipExpired]);
 
-  // For Portal Students (self-paced), directly open Courses & Recorded Sessions
-  useEffect(() => {
-    if (isPortalBatch && activeTab === 'dashboard') {
-      setActiveTab('recorded-classes-tab');
-    }
-  }, [isPortalBatch]);
+  // Portal Students use the unlocked Portal Dashboard as home (no forced redirect away from dashboard)
 
   // Helper to parse class date/time into timestamp for sorting
   const getClassTimestamp = (item) => {
@@ -748,7 +776,17 @@ const StudentDashboard = () => {
     const allCustomPlaylists = Array.isArray(extrasData?.playlists) ? extrasData.playlists : [];
     const accessiblePlaylistIds = new Set(
       allCustomPlaylists
-        .filter(pl => pl.access_type === 'all' || !pl.batch_id || (studentBatchId && String(pl.batch_id) === String(studentBatchId)))
+        .filter(pl => {
+          if (!pl) return false;
+          const plBatchId = String(pl.batch_id || pl.batchId || '').trim().toLowerCase();
+          const plBatchName = String(pl.batch_name || pl.batchName || '').trim().toLowerCase();
+          const isRestricted = pl.access_type === 'batch' || (plBatchId && plBatchId !== 'all' && pl.visibility !== 'everyone');
+          if (!isRestricted) return true;
+          return (
+            (studentBatchId && plBatchId === String(studentBatchId).trim().toLowerCase()) ||
+            (studentBatchName && (plBatchName === studentBatchName || plBatchId === studentBatchName))
+          );
+        })
         .map(pl => String(pl.id || pl.uid))
     );
 
@@ -787,7 +825,7 @@ const StudentDashboard = () => {
       },
       isAttended,
       recordedClasses: rawRecordings,
-      latestReplays: rawRecordings.slice(0, 6).map(r => ({ ...(r || {}), access: true })),
+      latestReplays: rawRecordings.filter(r => !r?.isLocked).slice(0, 6).map(r => ({ ...(r || {}), access: true })),
       leaderboard: Array.isArray(extrasData?.leaderboard) ? extrasData.leaderboard : [],
       learningRanking: extrasData?.learningRanking || null,
       submissions: Array.isArray(extrasData?.submissions) ? extrasData.submissions : [],
@@ -832,9 +870,9 @@ const StudentDashboard = () => {
   });
 
   // Batch Assignments for Student Submission Portal
-  const { 
+  const {
     data: batchAssignments = [],
-    refetch: refetchBatchAssignments 
+    refetch: refetchBatchAssignments
   } = useQuery({
     queryKey: ['studentBatchAssignments', studentBatchId, studentBatchName, studentCourseName],
     queryFn: async () => {
@@ -1011,7 +1049,7 @@ const StudentDashboard = () => {
           students_joined: currentJoined,
           studentsJoined: currentJoined,
           last_joined_at: now.toISOString(),
-        }).catch(() => {});
+        }).catch(() => { });
       }
 
       // Automatically recalculate aggregate attendance for the student profile
@@ -1125,38 +1163,46 @@ const StudentDashboard = () => {
   };
 
   /* ── Quick action items ── */
-  const quickActions = [
-    { label: 'Courses', icon: <BookOpen size={18} />, action: () => setActiveTab('recorded-classes-tab') },
-    { label: 'Live Classes', icon: <Video size={18} />, action: () => setActiveTab('my-courses') },
-    { label: 'Assignments', icon: <FileText size={18} />, action: () => setActiveTab('assignments-tab') },
-    { label: 'Attendance', icon: <CalendarCheck size={18} />, action: () => setActiveTab('attendance-tab') },
-    { label: 'Notice Board', icon: <Megaphone size={18} />, action: () => setActiveTab('announcements-tab') },
-  ];
+  const quickActions = isPortalBatch
+    ? [
+      { label: 'Courses', icon: <BookOpen size={18} />, action: () => setActiveTab('recorded-classes-tab') },
+      { label: 'Assessments', icon: <ClipboardList size={18} />, action: () => setActiveTab('assessments-tab') },
+      { label: 'Internship Hub', icon: <Award size={18} />, action: () => setActiveTab('yearly-vault-tab') },
+      { label: 'Profile', icon: <User size={18} />, action: () => setActiveTab('profile') },
+    ]
+    : [
+      { label: 'Courses', icon: <BookOpen size={18} />, action: () => setActiveTab('recorded-classes-tab') },
+      { label: 'Live Classes', icon: <Video size={18} />, action: () => setActiveTab('my-courses') },
+      { label: 'Assignments', icon: <FileText size={18} />, action: () => setActiveTab('assignments-tab') },
+      { label: 'Attendance', icon: <CalendarCheck size={18} />, action: () => setActiveTab('attendance-tab') },
+      { label: 'Notice Board', icon: <Megaphone size={18} />, action: () => setActiveTab('announcements-tab') },
+    ];
 
   /* ── SIDEBAR ITEMS (LEVLOX CLEAN DESIGN SYSTEM) ── */
   const navItems = isPortalBatch
     ? [
-        { id: 'recorded-classes-tab', icon: <BookOpen size={18} strokeWidth={2} />, label: 'Courses' },
-        { id: 'yearly-vault-tab', icon: <Award size={18} strokeWidth={2} />, label: 'Internship Hub' },
-        { id: 'referral-tab', icon: <Share2 size={18} strokeWidth={2} />, label: 'Refer & Earn', isLocked: true },
-        { id: 'profile', icon: <User size={18} strokeWidth={2} />, label: 'Profile' },
-        { id: 'dashboard', icon: <Bookmark size={18} strokeWidth={2} />, label: 'Dashboard' },
-        { id: 'my-courses', icon: <Video size={18} strokeWidth={2} />, label: 'Live Classes' },
-        { id: 'assignments-tab', icon: <FileText size={18} strokeWidth={2} />, label: 'Assignments' },
-        { id: 'attendance-tab', icon: <CalendarCheck size={18} strokeWidth={2} />, label: 'Attendance' },
-        { id: 'announcements-tab', icon: <Megaphone size={18} strokeWidth={2} />, label: 'Notice Board' },
-      ]
+      { id: 'dashboard', icon: <Bookmark size={18} strokeWidth={2} />, label: 'Dashboard' },
+      { id: 'recorded-classes-tab', icon: <BookOpen size={18} strokeWidth={2} />, label: 'Courses' },
+      { id: 'assessments-tab', icon: <ClipboardList size={18} strokeWidth={2} />, label: 'Assessments & Results' },
+      { id: 'yearly-vault-tab', icon: <Award size={18} strokeWidth={2} />, label: 'Internship Hub' },
+      { id: 'referral-tab', icon: <Share2 size={18} strokeWidth={2} />, label: 'Refer & Earn', isLocked: true },
+      { id: 'profile', icon: <User size={18} strokeWidth={2} />, label: 'Profile' },
+      { id: 'my-courses', icon: <Video size={18} strokeWidth={2} />, label: 'Live Classes' },
+      { id: 'assignments-tab', icon: <FileText size={18} strokeWidth={2} />, label: 'Assignments' },
+      { id: 'announcements-tab', icon: <Megaphone size={18} strokeWidth={2} />, label: 'Notice Board' },
+    ]
     : [
-        { id: 'dashboard', icon: <Bookmark size={18} strokeWidth={2} />, label: 'Dashboard' },
-        { id: 'recorded-classes-tab', icon: <BookOpen size={18} strokeWidth={2} />, label: 'Courses' },
-        { id: 'yearly-vault-tab', icon: <Award size={18} strokeWidth={2} />, label: 'Internship Hub' },
-        { id: 'referral-tab', icon: <Share2 size={18} strokeWidth={2} />, label: 'Refer & Earn', isLocked: true },
-        { id: 'my-courses', icon: <Video size={18} strokeWidth={2} />, label: 'Live Classes' },
-        { id: 'assignments-tab', icon: <FileText size={18} strokeWidth={2} />, label: 'Assignments' },
-        { id: 'attendance-tab', icon: <CalendarCheck size={18} strokeWidth={2} />, label: 'Attendance' },
-        { id: 'announcements-tab', icon: <Megaphone size={18} strokeWidth={2} />, label: 'Notice Board' },
-        { id: 'profile', icon: <User size={18} strokeWidth={2} />, label: 'Profile' },
-      ];
+      { id: 'dashboard', icon: <Bookmark size={18} strokeWidth={2} />, label: 'Dashboard' },
+      { id: 'recorded-classes-tab', icon: <BookOpen size={18} strokeWidth={2} />, label: 'Courses' },
+      { id: 'assessments-tab', icon: <ClipboardList size={18} strokeWidth={2} />, label: 'Assessments & Results' },
+      { id: 'yearly-vault-tab', icon: <Award size={18} strokeWidth={2} />, label: 'Internship Hub' },
+      { id: 'referral-tab', icon: <Share2 size={18} strokeWidth={2} />, label: 'Refer & Earn', isLocked: true },
+      { id: 'my-courses', icon: <Video size={18} strokeWidth={2} />, label: 'Live Classes' },
+      { id: 'assignments-tab', icon: <FileText size={18} strokeWidth={2} />, label: 'Assignments' },
+      { id: 'attendance-tab', icon: <CalendarCheck size={18} strokeWidth={2} />, label: 'Attendance' },
+      { id: 'announcements-tab', icon: <Megaphone size={18} strokeWidth={2} />, label: 'Notice Board' },
+      { id: 'profile', icon: <User size={18} strokeWidth={2} />, label: 'Profile' },
+    ];
 
   // ═══ DESKTOP-ONLY ACCESS GATE (ENFORCED SYSTEM ACCESS) ════════
   if (isMobileDevice() || (isMobileScreen && !bypassDesktopGate)) {
@@ -1179,17 +1225,17 @@ const StudentDashboard = () => {
         {/* Levlox Official Brand Card */}
         <div className="srms-sidebar-brand">
           <div className="srms-sidebar-brand-icon" style={{ background: 'transparent', border: 'none', boxShadow: 'none', width: 'auto', height: 'auto', marginBottom: 8 }}>
-            <img 
-              src={levloxLogo} 
-              alt="Levlox" 
-              style={{ 
-                width: sidebarCollapsed ? 32 : 46, 
-                height: sidebarCollapsed ? 32 : 46, 
+            <img
+              src={levloxLogo}
+              alt="Levlox"
+              style={{
+                width: sidebarCollapsed ? 32 : 46,
+                height: sidebarCollapsed ? 32 : 46,
                 borderRadius: '50%',
                 objectFit: 'contain',
                 boxShadow: '0 4px 14px rgba(45, 27, 160, 0.28)',
                 transition: 'all 0.2s ease'
-              }} 
+              }}
             />
           </div>
           {!sidebarCollapsed && (
@@ -1206,7 +1252,7 @@ const StudentDashboard = () => {
           {navItems.map(item => {
             const isDisabled = mustChangePassword && item.id !== 'settings';
             const isActive = activeTab === item.id;
-            const isCohortLocked = isPortalBatch && ['dashboard', 'my-courses', 'assignments-tab', 'attendance-tab', 'announcements-tab'].includes(item.id);
+            const isCohortLocked = isPortalBatch && ['my-courses', 'assignments-tab', 'attendance-tab', 'announcements-tab'].includes(item.id);
             return (
               <button
                 key={item.label}
@@ -1226,7 +1272,7 @@ const StudentDashboard = () => {
                   setMobileMenuOpen(false);
                   try {
                     refetchAll();
-                  } catch (_) {}
+                  } catch (_) { }
                 }}
                 style={isDisabled ? { opacity: 0.4, cursor: 'not-allowed' } : {}}
               >
@@ -1264,18 +1310,19 @@ const StudentDashboard = () => {
         <SrmsHeader
           title={
             activeTab === 'dashboard' ? 'Dashboard' :
-            activeTab === 'recorded-classes-tab' ? 'Courses' :
-            activeTab === 'my-courses' ? 'Live Classes' :
-            activeTab === 'assignments-tab' ? 'Assignments' :
-            activeTab === 'attendance-tab' ? 'Attendance' :
-            activeTab === 'announcements-tab' ? 'Notice Board' :
-            activeTab === 'profile' ? 'Profile' : 'Dashboard'
+              activeTab === 'recorded-classes-tab' ? 'Courses' :
+                activeTab === 'assessments-tab' ? 'Assessments & Results' :
+                  activeTab === 'my-courses' ? 'Live Classes' :
+                    activeTab === 'assignments-tab' ? 'Assignments' :
+                      activeTab === 'attendance-tab' ? 'Attendance' :
+                        activeTab === 'announcements-tab' ? 'Notice Board' :
+                          activeTab === 'profile' ? 'Profile' : 'Dashboard'
           }
           userName={profileName || user.name || 'Abhishek Verma'}
           userRole={`${profileCourse || user.course || 'B.Tech CSE'} - ${user?.batch_name || userProfile?.batch_name || '3rd Year'}`}
           userAvatar={profilePic}
           notificationComponent={<NotificationBell userId={uid} userRole="student" />}
-          onSearch={() => {}}
+          onSearch={() => { }}
           onToggleSidebar={() => {
             if (window.innerWidth <= 768) setMobileMenuOpen(true);
             else setSidebarCollapsed(!sidebarCollapsed);
@@ -1360,7 +1407,7 @@ const StudentDashboard = () => {
                     padding: '2px 9px',
                     borderRadius: 999
                   }}>
-                    Week {currentSprintWeek} Sprint Lapsed
+                    Monthly Access Lapsed
                   </span>
                   <span style={{ fontSize: 12, color: '#9F1239', fontWeight: 600 }}>
                     Expired on {rawAccessExpiresAt ? new Date(rawAccessExpiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'recently'}
@@ -1370,7 +1417,7 @@ const StudentDashboard = () => {
                   Course Lectures &amp; Capstone Projects Currently Locked
                 </strong>
                 <span style={{ fontSize: 13, color: '#475569', display: 'block', lineHeight: 1.45 }}>
-                  Renew for Week {nextSprintWeek} (₹{weeklyOfferPrice}/wk) to continue learning, or take the Qualifying Exam to unlock the 1-Year {examConfig?.courseName || 'Machine Learning Engineer Internship'}.
+                  Renew Monthly Portal Access (₹{weeklyOfferPrice}/mo) to continue learning, or take the Qualifying Exam to unlock the 1-Year {examConfig?.courseName || 'Machine Learning Engineer Internship'}.
                 </span>
               </div>
             </div>
@@ -1438,14 +1485,14 @@ const StudentDashboard = () => {
                 onMouseOver={(e) => e.currentTarget.style.transform = 'translateY(-1px)'}
                 onMouseOut={(e) => e.currentTarget.style.transform = 'translateY(0)'}
               >
-                Renew Week {nextSprintWeek} (₹{weeklyOfferPrice}) →
+                Renew Monthly (₹{weeklyOfferPrice}) →
               </button>
             </div>
           </div>
         )}
 
-        {/* ═══ PORTAL STUDENTS FEATURE GATE (SELF-PACED ONLY) ═══ */}
-        {isPortalBatch && ['dashboard', 'my-courses', 'assignments-tab', 'attendance-tab', 'announcements-tab'].includes(activeTab) && (
+        {/* ═══ PORTAL STUDENTS FEATURE GATE (LIVE COHORT FEATURES ONLY) ═══ */}
+        {isPortalBatch && ['my-courses', 'assignments-tab', 'attendance-tab', 'announcements-tab'].includes(activeTab) && (
           <div style={{
             background: '#FFFFFF',
             borderRadius: 20,
@@ -1579,6 +1626,49 @@ const StudentDashboard = () => {
         )}
 
         {/* ══════════════════════════════════════════
+            PORTAL STUDENT DASHBOARD (RECORDED LEARNING ONLY — NO ATTENDANCE)
+        ═══════════════════════════════════════════ */}
+        {activeTab === 'dashboard' && isPortalBatch && (
+          <PortalStudentDashboard
+            greetingText={greeting()}
+            studentId={uid}
+            studentName={profileName || currentStudent?.name || user?.name || 'Student'}
+            studentEmail={studentEmailForAssessments || user?.email || ''}
+            studentBatchId={studentBatchId}
+            studentBatchName={studentBatchName}
+            studentCourseName={studentCourseName}
+            recordedClasses={recordedClasses}
+            playlists={extrasData?.playlists || []}
+            courses={courses}
+            recentlyViewed={getRecentlyViewedVideos()}
+            assessments={portalAssessmentsFeed?.assessments || []}
+            assessmentResults={portalAssessmentsFeed?.results || []}
+            studentDaysRemaining={studentDaysRemaining}
+            rawAccessExpiresAt={rawAccessExpiresAt}
+            isMembershipExpired={isMembershipExpired}
+            isYearlyMember={isYearlyMember}
+            hasInternshipHubAccess={hasInternshipHubAccess}
+            isFreePortalUser={isFreePortalUser}
+            weeklyOfferPrice={weeklyOfferPrice}
+            examEligibility={examEligibility}
+            examConfig={examConfig}
+            onOpenTab={(tabId) => setActiveTab(tabId)}
+            onSelectReplay={(lesson) => {
+              setReplayTarget({
+                courseId: lesson.courseId || lesson.playlist_id || null,
+                lessonId: lesson.id || lesson.lessonId || null
+              });
+              setActiveTab('recorded-classes-tab');
+            }}
+            onOpenRenewal={() => setShowRenewalModal(true)}
+            onOpenExam={() => {
+              const studentEmail = currentStudent?.email || user?.email || userProfile?.email || '';
+              navigate(`/internship-exam?email=${encodeURIComponent(studentEmail)}`);
+            }}
+          />
+        )}
+
+        {/* ══════════════════════════════════════════
             DASHBOARD TAB — PREMIUM LAYOUT (LIVE COHORT STUDENTS ONLY)
         ═══════════════════════════════════════════ */}
         {/* Core data still loading — show the shell with placeholders rather
@@ -1701,13 +1791,13 @@ const StudentDashboard = () => {
 
                 {/* Action Buttons */}
                 <div className="levlox-banner-actions">
-                  <button 
+                  <button
                     className="levlox-btn-primary"
                     onClick={() => setActiveTab('recorded-classes-tab')}
                   >
                     <Play size={13} fill="#FFFFFF" /> Continue Learning &rarr;
                   </button>
-                  <button 
+                  <button
                     className="levlox-btn-secondary"
                     onClick={() => setActiveTab('attendance-tab')}
                   >
@@ -1728,7 +1818,7 @@ const StudentDashboard = () => {
                   <div className="levlox-progress-donut-wrap">
                     <svg width="74" height="74" viewBox="0 0 74 74">
                       <circle cx="37" cy="37" r="30" fill="none" stroke="#E2E8F0" strokeWidth="6.5" />
-                      <circle 
+                      <circle
                         cx="37" cy="37" r="30" fill="none" stroke="#2563EB" strokeWidth="6.5"
                         strokeDasharray={188.5}
                         strokeDashoffset={188.5 - (188.5 * actualAttendanceRate) / 100}
@@ -1770,9 +1860,9 @@ const StudentDashboard = () => {
 
               {/* Right: 3D Workspace Scene */}
               <div className="levlox-banner-graphic">
-                <img 
-                  src={levloxWorkspace3D} 
-                  alt="Levlox 3D Workspace" 
+                <img
+                  src={levloxWorkspace3D}
+                  alt="Levlox 3D Workspace"
                   className="levlox-banner-img"
                 />
               </div>
@@ -1839,7 +1929,7 @@ const StudentDashboard = () => {
                       Active Cohort
                     </span>
                   </div>
-                  
+
                   <div style={{ background: '#F8FAFD', padding: '14px 16px', borderRadius: 14, border: '1px solid #EEF2F8', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
                     <div>
                       <span style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.5px' }}>Course / Specialization</span>
@@ -1886,12 +1976,12 @@ const StudentDashboard = () => {
                       <Shield size={17} color="#10B981" />
                       <h3 className="srms-card-title">Fees & Enrollment Ledger</h3>
                     </div>
-                    <span 
-                      className="srms-badge" 
-                      style={{ 
-                        background: isPaid ? '#ECFDF5' : (isPartial ? '#FFFBEB' : '#FEF2F2'), 
-                        color: isPaid ? '#059669' : (isPartial ? '#D97706' : '#DC2626'), 
-                        border: `1px solid ${isPaid ? '#A7F3D0' : (isPartial ? '#FDE68A' : '#FECACA')}` 
+                    <span
+                      className="srms-badge"
+                      style={{
+                        background: isPaid ? '#ECFDF5' : (isPartial ? '#FFFBEB' : '#FEF2F2'),
+                        color: isPaid ? '#059669' : (isPartial ? '#D97706' : '#DC2626'),
+                        border: `1px solid ${isPaid ? '#A7F3D0' : (isPartial ? '#FDE68A' : '#FECACA')}`
                       }}
                     >
                       {dynamicFeesStatus}
@@ -2153,7 +2243,7 @@ const StudentDashboard = () => {
                   const isSubmitted = sub && !isApproved;
 
                   return (
-                    <div 
+                    <div
                       key={asg.id}
                       style={{
                         background: '#FFFFFF',
@@ -2360,7 +2450,7 @@ const StudentDashboard = () => {
 
             {/* Submit Assignment Modal */}
             {assignmentModalOpen && activeAssignmentForSubmit && (
-              <div 
+              <div
                 style={{
                   position: 'fixed',
                   inset: 0,
@@ -2374,7 +2464,7 @@ const StudentDashboard = () => {
                 }}
                 onClick={() => setAssignmentModalOpen(false)}
               >
-                <div 
+                <div
                   style={{
                     background: '#FFFFFF',
                     borderRadius: 16,
@@ -2395,7 +2485,7 @@ const StudentDashboard = () => {
                         {activeAssignmentForSubmit.title}
                       </p>
                     </div>
-                    <button 
+                    <button
                       onClick={() => setAssignmentModalOpen(false)}
                       style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#64748B' }}
                     >
@@ -2408,7 +2498,7 @@ const StudentDashboard = () => {
                       <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
                         Project / Repository URL <span style={{ color: '#EF4444' }}>*</span>
                       </label>
-                      <input 
+                      <input
                         type="url"
                         placeholder="e.g. https://github.com/username/project or hosted demo URL"
                         value={submissionUrlInput}
@@ -2430,7 +2520,7 @@ const StudentDashboard = () => {
                       <label style={{ display: 'block', fontSize: 12.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
                         Implementation Notes / Summary (Optional)
                       </label>
-                      <textarea 
+                      <textarea
                         rows={4}
                         placeholder="Brief explanation of your solution, libraries used, and how to test..."
                         value={submissionNotesInput}
@@ -2817,8 +2907,8 @@ const StudentDashboard = () => {
                             border: lock.isLive
                               ? '1.5px solid rgba(239, 68, 68, 0.35)'
                               : lock.isUnlocked
-                              ? '1.5px solid rgba(16, 185, 129, 0.35)'
-                              : '1px solid #E2E8F0',
+                                ? '1.5px solid rgba(16, 185, 129, 0.35)'
+                                : '1px solid #E2E8F0',
                             boxShadow: lock.isLive
                               ? '0 10px 24px rgba(239, 68, 68, 0.06)'
                               : '0 3px 12px rgba(15, 23, 42, 0.03)',
@@ -3303,6 +3393,17 @@ const StudentDashboard = () => {
             />
           )}
 
+          {/* ASSESSMENTS & RESULTS TAB (FOR ALL STUDENTS) */}
+          {activeTab === 'assessments-tab' && (
+            <StudentAssessmentsView
+              user={user}
+              userProfile={userProfile}
+              studentDoc={studentDoc}
+              studentBatchId={studentBatchId}
+              studentBatchName={studentBatchName}
+            />
+          )}
+
           {/* STUDENT REFERRAL & 15% CASHBACK PROGRAM TAB (LOCKED FOR LAUNCH) */}
           {activeTab === 'referral-tab' && (
             <div style={{
@@ -3419,11 +3520,11 @@ const StudentDashboard = () => {
                   const isPinned = a.is_pinned;
 
                   return (
-                    <div 
-                      key={a.id || i} 
-                      style={{ 
-                        padding: '20px 24px', 
-                        borderRadius: 16, 
+                    <div
+                      key={a.id || i}
+                      style={{
+                        padding: '20px 24px',
+                        borderRadius: 16,
                         background: '#FFFFFF',
                         border: isPinned ? '1.5px solid #C7D2FE' : '1px solid #E2E8F0',
                         boxShadow: isPinned ? '0 4px 18px rgba(99, 102, 241, 0.08)' : '0 2px 8px rgba(0,0,0,0.02)',
@@ -3436,22 +3537,22 @@ const StudentDashboard = () => {
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
                         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                          <span style={{ 
-                            fontSize: 10.5, 
-                            fontWeight: 800, 
-                            textTransform: 'uppercase', 
-                            padding: '3px 9px', 
-                            borderRadius: 6, 
-                            background: isHighPriority ? '#FEE2E2' : '#EFF6FF', 
-                            color: isHighPriority ? '#DC2626' : '#2563EB' 
+                          <span style={{
+                            fontSize: 10.5,
+                            fontWeight: 800,
+                            textTransform: 'uppercase',
+                            padding: '3px 9px',
+                            borderRadius: 6,
+                            background: isHighPriority ? '#FEE2E2' : '#EFF6FF',
+                            color: isHighPriority ? '#DC2626' : '#2563EB'
                           }}>
                             {a.priority || 'Normal'}
                           </span>
 
                           {isPinned && (
-                            <span style={{ 
-                              fontSize: 11, 
-                              color: '#4F46E5', 
+                            <span style={{
+                              fontSize: 11,
+                              color: '#4F46E5',
                               fontWeight: 750,
                               background: '#EEF2FF',
                               padding: '3px 8px',
@@ -3516,11 +3617,11 @@ const StudentDashboard = () => {
                         </div>
                       )}
 
-                      <div style={{ 
-                        display: 'flex', 
-                        justifyContent: 'space-between', 
-                        alignItems: 'center', 
-                        paddingTop: 10, 
+                      <div style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        paddingTop: 10,
                         borderTop: '1px solid #F1F5F9',
                         fontSize: 11.5,
                         color: '#64748B'

@@ -65,7 +65,11 @@ function getMailTransporter() {
     host,
     port,
     secure: port === 465,
-    auth: { user, pass }
+    auth: { user, pass },
+    tls: { rejectUnauthorized: process.env.NODE_ENV === 'production' },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000
   });
 }
 
@@ -378,7 +382,7 @@ router.post('/request-link', async (req, res) => {
     });
     localDb.saveCollection('exam_access_tokens', tokens);
 
-    const baseUrl = process.env.PUBLIC_APP_URL || 'http://localhost:5173';
+    const baseUrl = (process.env.PUBLIC_APP_URL || process.env.APP_URL || 'https://www.levloxstudent.com').replace(/\/+$/, '');
     const examLink = `${baseUrl}/internship-exam?email=${encodeURIComponent(normEmail)}&token=${examToken}`;
 
     // Send email with exam link
@@ -630,7 +634,7 @@ router.post('/submit', async (req, res) => {
     // Send Assessment Result Email with detailed scorecard (Both for Passed and Failed)
     const transporter = getMailTransporter();
     if (transporter) {
-      const baseUrl = process.env.PUBLIC_APP_URL || 'http://localhost:5173';
+      const baseUrl = (process.env.PUBLIC_APP_URL || process.env.APP_URL || 'https://www.levloxstudent.com').replace(/\/+$/, '');
       const enrollmentLink = `${baseUrl}/student`;
       const portalUrl = `${baseUrl}/login`;
 
@@ -668,7 +672,7 @@ router.post('/submit', async (req, res) => {
               </div>
 
               <p style="color: #E2E8F0; font-size: 14px; margin-bottom: 24px; line-height: 1.5;">
-                You are now eligible to complete your enrollment for the <strong>Machine Learning Engineer Internship (365 Days &bull; ₹11,499)</strong>.
+                You are now eligible to complete your enrollment for the <strong>Machine Learning Engineer Internship (365 Days &bull; ₹9,999)</strong>.
               </p>
 
               <a href="${enrollmentLink}" style="display: inline-block; background: linear-gradient(135deg, #10B981 0%, #059669 100%); color: #FFFFFF; text-decoration: none; padding: 14px 34px; border-radius: 12px; font-weight: 800; font-size: 15px; box-shadow: 0 6px 20px rgba(16, 185, 129, 0.4);">
@@ -713,7 +717,7 @@ router.post('/submit', async (req, res) => {
               </div>
 
               <div style="background: rgba(245, 158, 11, 0.08); border-radius: 12px; border: 1px solid rgba(245, 158, 11, 0.2); padding: 14px 18px; margin-bottom: 24px; text-align: left; font-size: 13px; color: #FDE68A; line-height: 1.55;">
-                💡 <strong>Academic Preparation Interval Active:</strong> A minimum of 80% is required to qualify for the 1-Year ML Internship. Your retake will automatically unlock in 7 days on <strong>${nextDate}</strong>. Continue with your <strong>Weekly Learning Cycle</strong> to review course materials, modules, and practice tests.
+                💡 <strong>Academic Preparation Interval Active:</strong> A minimum of 80% is required to qualify for the 1-Year ML Internship. Your retake will automatically unlock in 7 days on <strong>${nextDate}</strong>. Continue with your <strong>Monthly Portal Access</strong> to review course materials, modules, and practice tests.
               </div>
 
               <a href="${portalUrl}" style="display: inline-block; background: linear-gradient(135deg, #7C3AED 0%, #4F46E5 100%); color: #FFFFFF; text-decoration: none; padding: 14px 34px; border-radius: 12px; font-weight: 800; font-size: 14.5px; box-shadow: 0 6px 20px rgba(124, 58, 237, 0.35);">

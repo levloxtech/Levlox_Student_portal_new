@@ -499,7 +499,7 @@ export default function InternshipExamPage() {
               You Have Already Qualified!
             </h2>
             <p style={{ fontSize: 14, color: '#64748B', margin: '0 0 24px', lineHeight: 1.55 }}>
-              You previously passed the Qualifying Exam with a score of <strong style={{ color: '#059669' }}>{eligibilityData.latestAttempt?.scorePercent || 100}%</strong> and unlocked the 1-Year {examConfig?.courseName || 'Machine Learning Engineer Internship'} for ₹11,499.
+              You previously passed the Qualifying Exam with a score of <strong style={{ color: '#059669' }}>{eligibilityData.latestAttempt?.scorePercent || 100}%</strong> and unlocked the 1-Year {examConfig?.courseName || 'Machine Learning Engineer Internship'} for ₹9,999.
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <button
@@ -519,7 +519,7 @@ export default function InternshipExamPage() {
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8
                 }}
               >
-                <Award size={18} /> Activate 1-Year Pass • Pay ₹11,499 Now →
+                <Award size={18} /> Activate 1-Year Pass • Pay ₹9,999 Now →
               </button>
               <button
                 type="button"
@@ -629,7 +629,7 @@ export default function InternshipExamPage() {
               lineHeight: 1.55,
               marginBottom: 24
             }}>
-              💡 <strong>Next Steps:</strong> Renew your Weekly Learning Sprint (₹299/week) to unlock full course lectures, recorded classes, and code sandboxes to study thoroughly before your retake.
+              💡 <strong>Next Steps:</strong> Renew your Monthly Portal Access (₹499/month) to unlock full course lectures, recorded classes, and code sandboxes to study thoroughly before your retake.
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -653,7 +653,7 @@ export default function InternshipExamPage() {
                   boxShadow: '0 4px 14px rgba(37, 99, 235, 0.25)'
                 }}
               >
-                <Sparkles size={16} /> Renew Weekly Sprint (₹299) &amp; Continue Learning →
+                <Sparkles size={16} /> Renew Monthly Access (₹499) &amp; Continue Learning →
               </button>
 
               <button
@@ -1810,7 +1810,7 @@ export default function InternshipExamPage() {
                     gap: 8
                   }}
                 >
-                  <Award size={18} /> Enroll in 1-Year {examConfig?.courseName || 'ML Internship'} for ₹11,499 Now →
+                  <Award size={18} /> Enroll in 1-Year {examConfig?.courseName || 'ML Internship'} for ₹9,999 Now →
                 </button>
 
                 <button
@@ -1844,7 +1844,7 @@ export default function InternshipExamPage() {
                   <div style={{ fontWeight: 800, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6, color: '#B45309' }}>
                     <Clock size={15} color="#D97706" /> 7-Day Academic Preparation Interval Activated
                   </div>
-                  Your attempt has been recorded. Your next qualifying exam attempt unlocks on <strong>{new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</strong>. Renew your Weekly Sprint below to continue studying lectures and working on hands-on code sandboxes.
+                  Your attempt has been recorded. Your next qualifying exam attempt unlocks on <strong>{new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</strong>. Renew your Monthly Portal Access below to continue studying lectures and working on hands-on code sandboxes.
                 </div>
 
                 <button
@@ -1867,7 +1867,7 @@ export default function InternshipExamPage() {
                     boxShadow: '0 4px 14px rgba(37, 99, 235, 0.25)'
                   }}
                 >
-                  <Sparkles size={16} /> Renew Weekly Sprint (₹299) &amp; Continue Learning →
+                  <Sparkles size={16} /> Renew Monthly Access (₹499) &amp; Continue Learning →
                 </button>
 
                 <button

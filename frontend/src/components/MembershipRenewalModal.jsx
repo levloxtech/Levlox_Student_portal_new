@@ -59,14 +59,14 @@ export default function MembershipRenewalModal({
 
   if (!isOpen) return null;
 
-  const previousPlanName = student.membership?.planName || student.course || 'Weekly Learning Cycle';
+  const previousPlanName = student.membership?.planName || student.course || 'Monthly Portal Access';
   const rawExpiry = student.accessExpiresAt || student.portalExpiresAt || student.membership?.expiresAt;
   const expiredDateFormatted = rawExpiry
     ? new Date(rawExpiry).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
     : 'Recently';
 
-  const weeklyFinalPayable = Math.max(0, 299 - weeklyDiscount);
-  const annualFinalPayable = Math.max(0, 11499 - annualDiscount);
+  const weeklyFinalPayable = Math.max(0, 499 - weeklyDiscount);
+  const annualFinalPayable = Math.max(0, 9999 - annualDiscount);
 
   // Exam Qualification Checks
   const hasPassedExam = Boolean(
@@ -105,7 +105,7 @@ export default function MembershipRenewalModal({
     setWeeklyLoading(true);
 
     try {
-      const res = await fetch(`/api/membership/verify-coupon?code=${encodeURIComponent(cleanCode)}&planId=weekly&email=${encodeURIComponent(student.email || '')}`);
+      const res = await fetch(`/api/membership/verify-coupon?code=${encodeURIComponent(cleanCode)}&planId=monthly&email=${encodeURIComponent(student.email || '')}`);
       const data = await res.json();
       if (res.ok && data.valid) {
         setWeeklyDiscount(data.discount);
@@ -220,7 +220,7 @@ export default function MembershipRenewalModal({
         name: 'Levlox Academy',
         description: planId === 'annual'
           ? 'Machine Learning Engineer Internship (365 Days • 1 Full Year)'
-          : 'Weekly Sprint Renewal (7 Days Validity)',
+          : 'Monthly Portal Access Renewal (30 Days Validity)',
         order_id: orderData.orderId,
         prefill: { name, email, contact: phone },
         theme: { color: planId === 'annual' ? '#7C3AED' : '#2563EB' },
@@ -495,10 +495,10 @@ export default function MembershipRenewalModal({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 }}>
                     <div>
                       <h3 style={{ fontSize: 17, fontWeight: 800, color: '#0F172A', margin: 0 }}>
-                        Weekly Learning Cycle
+                        Monthly Portal Access
                       </h3>
                       <span style={{ fontSize: 11.5, color: '#64748B', display: 'block', marginTop: 2 }}>
-                        Sprint-based access • Automatic lock after 7 days
+                        Sprint-based access • 30 days unlocked access
                       </span>
                     </div>
                     <span style={{
@@ -513,7 +513,7 @@ export default function MembershipRenewalModal({
                     <span style={{ fontSize: 30, fontWeight: 900, color: '#0F172A' }}>
                       ₹{weeklyFinalPayable}
                     </span>
-                    <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>/ 7 days access</span>
+                    <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>/ 30 days access</span>
                     <span style={{
                       fontSize: 10, fontWeight: 800, color: '#047857',
                       background: '#ECFDF5', border: '1px solid #A7F3D0',
@@ -526,12 +526,12 @@ export default function MembershipRenewalModal({
                   {/* Feature Checklist */}
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginBottom: 16 }}>
                     {[
-                      '7 Days Unlocked Portal Access',
+                      '30 Days Unlocked Portal Access',
                       'Python & Advance Python Modules',
                       'Machine Learning & SQL Foundations',
                       'Recorded Video Streaming in HD',
                       '5+ Industry-Level & Portfolio Projects',
-                      'Weekly Learning Sprint & Assessments'
+                      'Monthly Learning Modules & Assessments'
                     ].map((feat, i) => (
                       <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#334155' }}>
                         <CheckCircle2 size={14} color="#059669" style={{ flexShrink: 0 }} />
@@ -554,19 +554,19 @@ export default function MembershipRenewalModal({
                       fontSize: 10.5, fontWeight: 800, color: '#475569',
                       letterSpacing: 0.5, marginBottom: 8, textTransform: 'uppercase'
                     }}>
-                      <span>Weekly Cycle Breakdown</span>
+                      <span>Monthly Cycle Breakdown</span>
                       <span style={{ color: '#2563EB', background: '#EFF6FF', padding: '1px 6px', borderRadius: 4 }}>
-                        Renewal: ₹299
+                        Renewal: ₹499
                       </span>
                     </div>
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748B', marginBottom: 4 }}>
-                      <span>Standard Weekly Fee</span>
+                      <span>Standard Monthly Fee</span>
                       <span style={{ textDecoration: 'line-through' }}>₹749</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0F172A', fontWeight: 600, marginBottom: weeklyDiscount > 0 ? 4 : 0 }}>
-                      <span>Weekly Renewal Price</span>
-                      <span>₹299</span>
+                      <span>Monthly Renewal Price</span>
+                      <span>₹499</span>
                     </div>
                     {weeklyDiscount > 0 && (
                       <div style={{ display: 'flex', justifyContent: 'space-between', color: '#059669', fontWeight: 700, marginBottom: 4 }}>
@@ -579,7 +579,7 @@ export default function MembershipRenewalModal({
                       borderTop: '1px dashed #CBD5E1', paddingTop: 8, marginTop: 6,
                       fontWeight: 800, color: '#0F172A', fontSize: 13
                     }}>
-                      <span>NET PAYABLE (7 DAYS)</span>
+                      <span>NET PAYABLE (30 DAYS)</span>
                       <span style={{ color: '#2563EB', fontSize: 17 }}>₹{weeklyFinalPayable}</span>
                     </div>
                   </div>
@@ -666,8 +666,8 @@ export default function MembershipRenewalModal({
 
                   <button
                     type="button"
-                    onClick={() => handleRenewalPayment('weekly')}
-                    disabled={loadingPlan === 'weekly'}
+                    onClick={() => handleRenewalPayment('monthly')}
+                    disabled={loadingPlan === 'monthly'}
                     style={{
                       width: '100%',
                       background: 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)',
@@ -677,7 +677,7 @@ export default function MembershipRenewalModal({
                       fontSize: 14,
                       fontWeight: 800,
                       border: 'none',
-                      cursor: loadingPlan === 'weekly' ? 'not-allowed' : 'pointer',
+                      cursor: loadingPlan === 'monthly' ? 'not-allowed' : 'pointer',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -685,18 +685,18 @@ export default function MembershipRenewalModal({
                       boxShadow: '0 6px 18px rgba(37, 99, 235, 0.3)'
                     }}
                   >
-                    {loadingPlan === 'weekly' ? (
+                    {loadingPlan === 'monthly' ? (
                       <><Loader2 size={15} className="animate-spin" /> Processing...</>
                     ) : (
-                      <>Pay ₹{weeklyFinalPayable} to Renew Weekly Sprint →</>
+                      <>Pay ₹{weeklyFinalPayable} to Renew Monthly Access →</>
                     )}
                   </button>
 
                   <div style={{ textAlign: 'center', marginTop: 8 }}>
                     <button
                       type="button"
-                      onClick={() => handleSimulatedRenewal('weekly')}
-                      disabled={loadingPlan === 'weekly'}
+                      onClick={() => handleSimulatedRenewal('monthly')}
+                      disabled={loadingPlan === 'monthly'}
                       style={{
                         background: 'none', border: 'none', color: '#64748B',
                         fontSize: 11, cursor: 'pointer', textDecoration: 'underline'
@@ -730,7 +730,7 @@ export default function MembershipRenewalModal({
                   padding: '3px 11px', borderRadius: 999, letterSpacing: 0.5,
                   boxShadow: '0 3px 10px rgba(124, 58, 237, 0.35)'
                 }}>
-                  ★ BEST VALUE: SAVE UP TO ₹24,500
+                  ★ BEST VALUE: SAVE UP TO ₹26,000
                 </div>
 
                 <div>
@@ -801,7 +801,7 @@ export default function MembershipRenewalModal({
                           ⏱ 7-Day Academic Preparation Cooldown Active
                         </div>
                         <div style={{ fontSize: 10.5, color: '#B45309', marginTop: 2, lineHeight: 1.45 }}>
-                          You scored <strong>{lastAttemptScore}%</strong> (80% required). Retake automatically unlocks on <strong>{nextAttemptFormatted}</strong> ({cooldownDaysLeft} {cooldownDaysLeft === 1 ? 'day' : 'days'} left). Continue with the Weekly Learning Cycle to prepare.
+                          You scored <strong>{lastAttemptScore}%</strong> (80% required). Retake automatically unlocks on <strong>{nextAttemptFormatted}</strong> ({cooldownDaysLeft} {cooldownDaysLeft === 1 ? 'day' : 'days'} left). Continue with Monthly Portal Access to prepare.
                         </div>
                       </div>
                     </div>
@@ -894,11 +894,11 @@ export default function MembershipRenewalModal({
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#059669', fontWeight: 600, marginBottom: 4 }}>
                       <span>Academy Scholarship Discount</span>
-                      <span>- ₹24,500</span>
+                      <span>- ₹26,000</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0F172A', fontWeight: 600, marginBottom: annualDiscount > 0 ? 4 : 0 }}>
                       <span>Annual Package Net Offer</span>
-                      <span>₹11,499</span>
+                      <span>₹9,999</span>
                     </div>
                     {annualDiscount > 0 && (
                       <div style={{ display: 'flex', justifyContent: 'space-between', color: '#059669', fontWeight: 700, marginBottom: 4 }}>
@@ -1064,7 +1064,7 @@ export default function MembershipRenewalModal({
                         <Lock size={15} /> Exam Cooldown Active • Retake in {cooldownDaysLeft} {cooldownDaysLeft === 1 ? 'day' : 'days'}
                       </button>
                       <div style={{ textAlign: 'center', marginTop: 8, fontSize: 11, color: '#64748B' }}>
-                        Renew <strong>Weekly Sprint</strong> (on the left) to keep studying while waiting
+                        Renew <strong>Monthly Access</strong> (on the left) to keep studying while waiting
                       </div>
                     </>
                   ) : (

@@ -52,6 +52,7 @@ const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const VerifyEmail = lazy(() => import('./pages/VerifyEmail'));
 const AcademyShowcase = lazy(() => import('./pages/AcademyShowcase'));
 const InternshipExamPage = lazy(() => import('./pages/InternshipExamPage'));
+const PublicAssessmentPage = lazy(() => import('./pages/PublicAssessmentPage'));
 
 /**
  * Root redirect — uses Firebase Auth state to send users to the right place.
@@ -89,6 +90,8 @@ function App() {
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/verify-email" element={<VerifyEmail />} />
                 <Route path="/internship-exam" element={<InternshipExamPage />} />
+                <Route path="/assessment/:id" element={<PublicAssessmentPage />} />
+                <Route path="/assessment" element={<PublicAssessmentPage />} />
 
 
                 {/* Protected Student Routes */}

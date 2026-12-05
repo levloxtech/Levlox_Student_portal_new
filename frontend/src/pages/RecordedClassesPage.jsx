@@ -68,8 +68,15 @@ const RecordedClassesPage = ({
 }) => {
   const { userProfile, currentUser } = useAuth();
   const studentId = userProfile?.id || userProfile?.uid || currentUser?.uid || 'student';
+  const userRole = userProfile?.role || currentUser?.role || 'student';
   const studentBatchId = userProfile?.batch_id || userProfile?.batchId || currentUser?.batch_id || currentUser?.batchId || '';
   const studentBatchName = userProfile?.batch_name || userProfile?.batch || currentUser?.batch_name || currentUser?.batch || '';
+  const isFreePortalUser = Boolean(
+    userRole === 'student' &&
+    (userProfile?.isFreeEnrollment === true || currentUser?.isFreeEnrollment === true || userProfile?.enrollmentSource === 'academy_free' || currentUser?.enrollmentSource === 'academy_free') &&
+    userProfile?.isPortalOnly !== false &&
+    currentUser?.isPortalOnly !== false
+  );
   const watermarkText = `${userProfile?.name || currentUser?.displayName || 'Student'} • ${userProfile?.rollNumber || userProfile?.studentId || 'LVX'}`;
 
   // Data states
@@ -149,10 +156,13 @@ const RecordedClassesPage = ({
   const openCourseViewer = (course, lesson = null) => {
     if (!course) return;
     setSelectedCourse(course);
-    if (lesson) {
+    if (lesson && !lesson.isLocked) {
       handlePlayLesson(lesson, course);
     } else if (course.lessons?.length > 0) {
-      handlePlayLesson(course.lessons[0], course);
+      const firstUnlocked = course.lessons.find(l => !l.isLocked) || course.lessons[0];
+      if (firstUnlocked && !firstUnlocked.isLocked) {
+        handlePlayLesson(firstUnlocked, course);
+      }
     }
   };
 
@@ -232,7 +242,11 @@ const RecordedClassesPage = ({
         const orderB = b.sort_order ?? b.order ?? 999;
         if (orderA !== orderB) return Number(orderA) - Number(orderB);
         return (a.title || '').localeCompare(b.title || '');
-      });
+      }).map((v, idx) => (
+        isFreePortalUser && idx >= 2
+          ? { ...v, isLocked: true, freeAccessLocked: true, video_url: '', videoUrl: '', url: '' }
+          : v
+      ));
 
       relatedVideos.forEach((v) => {
         const id = v.id || v.uid;
@@ -309,7 +323,11 @@ const RecordedClassesPage = ({
         const orderB = b.sort_order ?? b.order ?? 999;
         if (orderA !== orderB) return Number(orderA) - Number(orderB);
         return (a.title || '').localeCompare(b.title || '');
-      });
+      }).map((v, idx) => (
+        isFreePortalUser && idx >= 2
+          ? { ...v, isLocked: true, freeAccessLocked: true, video_url: '', videoUrl: '', url: '' }
+          : v
+      ));
 
       let completedCount = 0;
       sortedRecs.forEach((v) => {
@@ -344,7 +362,7 @@ const RecordedClassesPage = ({
     });
 
     return list;
-  }, [playlistsList, recordingsList, batchesList, watchProgressMap, studentBatchId, studentBatchName]);
+  }, [playlistsList, recordingsList, batchesList, watchProgressMap, studentBatchId, studentBatchName, isFreePortalUser]);
 
   // Dynamic Currently Learning Course:
   // Pick the course the student is actively progressing in, or the one with lessons, or null
@@ -537,11 +555,13 @@ const RecordedClassesPage = ({
         : (Array.isArray(selectedCourse.study_materials) ? selectedCourse.study_materials : [])
     };
 
+    const firstUnlockedLesson = sortedLessons.find(l => !l.isLocked) || sortedLessons[0];
+
     return (
       <div className="levlox-courses-page" style={{ width: '100%', minHeight: '80vh' }}>
         <AcademiaCourseViewer
           playlist={playerPlaylist}
-          initialLessonId={activePlayingLesson?.id || sortedLessons[0]?.id}
+          initialLessonId={activePlayingLesson && !activePlayingLesson.isLocked ? activePlayingLesson.id : firstUnlockedLesson?.id}
           onBack={() => {
             setSelectedCourse(null);
             setActivePlayingLesson(null);
@@ -1105,11 +1125,25 @@ const RecordedClassesPage = ({
 
                     <div>
                       {/* Instructor info */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#475569', fontWeight: 600, marginBottom: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#475569', fontWeight: 600, marginBottom: 8, flexWrap: 'wrap' }}>
                         <Users size={13} color="#64748B" />
                         <span>{course.trainer_name}</span>
                         <span style={{ color: '#CBD5E1' }}>•</span>
                         <span style={{ color: '#2563EB', fontWeight: 700 }}>{course.lessons_count} Lectures</span>
+                        {isFreePortalUser && (
+                          <span style={{
+                            marginLeft: 'auto',
+                            background: '#ECFDF5',
+                            color: '#047857',
+                            border: '1px solid #A7F3D0',
+                            fontSize: 10.5,
+                            fontWeight: 800,
+                            padding: '2px 8px',
+                            borderRadius: 999
+                          }}>
+                            {Math.min(2, course.lessons_count || 0)} Free Videos Unlocked
+                          </span>
+                        )}
                       </div>
 
                       {/* Progress bar if started */}

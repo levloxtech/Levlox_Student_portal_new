@@ -450,6 +450,9 @@ app.use('/api/membership', require('./routes/membershipRoutes'));
 app.use('/api/internship-exam', require('./routes/examAndVaultRoutes'));
 app.use('/api/yearly-vault', require('./routes/examAndVaultRoutes'));
 
+// ── Batch Assessments & Results Routes ──────────────────────────────────────
+app.use('/api/assessments', require('./routes/assessmentRoutes'));
+
 // ════════════════════════════════════════════════════════════════════════════
 // SELF-HOSTED AUTHENTICATION API (Local Server Database)
 // ════════════════════════════════════════════════════════════════════════════
@@ -696,6 +699,9 @@ app.post('/api/auth/login', (req, res) => {
       status: user.status || 'active',
       isMembershipExpired: user.isMembershipExpired,
       accessExpiresAt: user.accessExpiresAt,
+      isPortalOnly: Boolean(profile?.isPortalOnly ?? user.isPortalOnly),
+      isFreeEnrollment: Boolean(profile?.isFreeEnrollment ?? user.isFreeEnrollment),
+      enrollmentSource: profile?.enrollmentSource || user.enrollmentSource || null,
       internshipHubAccess: Boolean(profile?.internshipHubAccess ?? user.internshipHubAccess),
       hasInternshipHubAccess: Boolean(profile?.hasInternshipHubAccess ?? user.hasInternshipHubAccess),
       isYearlyMember: Boolean(profile?.isYearlyMember ?? user.isYearlyMember),
@@ -1159,6 +1165,74 @@ app.get('/api/data/:collection', (req, res) => {
           password: pass,
         };
       });
+    }
+
+    // Free Portal Enrollment Restriction:
+    // Visitors who enrolled for free via /academy only unlock the first 2 videos per course/playlist.
+    // Admin-created students, admins, and trainers are completely unaffected.
+    if (collection === 'recordedClasses') {
+      const authHeader = req.headers.authorization;
+      const queryToken = req.query?.token;
+      const idToken = authHeader && authHeader.startsWith('Bearer ')
+        ? authHeader.slice(7).trim()
+        : (queryToken ? String(queryToken).trim() : null);
+
+      if (idToken) {
+        const session = localDb.verifySession(idToken);
+        if (session && session.role === 'student') {
+          const users = localDb.loadCollection('users');
+          const students = localDb.loadCollection('students');
+          const u = users.find(x => String(x.id) === String(session.userId) || String(x.uid) === String(session.userId));
+          const s = students.find(x => String(x.id) === String(session.userId) || String(x.uid) === String(session.userId) || (u?.email && x.email?.toLowerCase() === u.email.toLowerCase()));
+
+          const isFreePortal = Boolean(
+            (u?.isFreeEnrollment === true || s?.isFreeEnrollment === true || u?.enrollmentSource === 'academy_free' || s?.enrollmentSource === 'academy_free') &&
+            u?.isPortalOnly !== false &&
+            s?.isPortalOnly !== false
+          );
+
+          if (isFreePortal) {
+            const grouped = new Map();
+            items.forEach((rec) => {
+              const key = String(rec.playlist_id || rec.playlistId || rec.playlist_name || rec.playlistName || rec.course_title || rec.course_name || rec.category || 'default').trim().toLowerCase();
+              if (!grouped.has(key)) grouped.set(key, []);
+              grouped.get(key).push(rec);
+            });
+
+            const unlockedIds = new Set();
+            grouped.forEach((groupList) => {
+              const sorted = [...groupList].sort((a, b) => {
+                const orderA = a.sort_order ?? a.order ?? 999;
+                const orderB = b.sort_order ?? b.order ?? 999;
+                if (orderA !== orderB) return Number(orderA) - Number(orderB);
+                return String(a.title || '').localeCompare(String(b.title || ''));
+              });
+              sorted.slice(0, 2).forEach((rec) => {
+                unlockedIds.add(String(rec.id || rec.uid));
+              });
+            });
+
+            items = items.map((rec) => {
+              const recId = String(rec.id || rec.uid);
+              if (unlockedIds.has(recId)) {
+                return { ...rec, isLocked: false };
+              }
+              return {
+                ...rec,
+                video_url: '',
+                videoUrl: '',
+                url: '',
+                notes_url: '',
+                notesUrl: '',
+                study_materials: [],
+                studyMaterials: [],
+                isLocked: true,
+                freeAccessLocked: true
+              };
+            });
+          }
+        }
+      }
     }
 
     // Ordering

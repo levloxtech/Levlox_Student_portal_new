@@ -1,16 +1,16 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { 
-  GraduationCap, Users, Video, Clock, BookOpen, 
-  Megaphone, Settings, Plus, LogOut, CheckCircle, Award, 
-  Percent, CalendarCheck, Pencil, Eye, Search, Filter, 
-  PlayCircle, Clock3, Trophy, Key, ChevronDown, X, Download, 
-  FileText, FileSpreadsheet, User, Mail, Phone, Lock, EyeOff, 
+import {
+  GraduationCap, Users, Video, Clock, BookOpen,
+  Megaphone, Settings, Plus, LogOut, CheckCircle, Award,
+  Percent, CalendarCheck, Pencil, Eye, Search, Filter,
+  PlayCircle, Clock3, Trophy, Key, ChevronDown, X, Download,
+  FileText, FileSpreadsheet, User, Mail, Phone, Lock, EyeOff,
   Camera, Save, Shield, Menu, Calendar as CalendarIcon, Check, CheckSquare,
   AlertCircle, ChevronLeft, ChevronRight, ArrowLeft, ArrowRight, ExternalLink, Trash2, UploadCloud, Play, MessageSquare,
   Copy, Sparkles, Layers as LayersIcon, ArrowUpRight, Wallet as WalletIcon, CheckCheck, Globe,
-  Activity
+  Activity, ClipboardCheck
 } from 'lucide-react';
 import CustomModal from '../components/Modal';
 import FilterBar from '../components/FilterBar';
@@ -20,21 +20,22 @@ import { isMobileDevice } from '../utils/device';
 import levloxLogo from '../assets/levlox-logo.png';
 import { useAuth } from '../context/AuthContext';
 import TrainerOnboardingView from '../components/TrainerOnboardingView';
-import { 
-  getTrainerBatches, 
-  getTrainerStudents, 
-  getTrainerAttendanceSheets, 
-  getTrainerLiveClasses, 
+import BatchAssessmentsManager from '../components/BatchAssessmentsManager';
+import {
+  getTrainerBatches,
+  getTrainerStudents,
+  getTrainerAttendanceSheets,
+  getTrainerLiveClasses,
   createTrainerLiveClass,
-  getTrainerRecordedClasses, 
+  getTrainerRecordedClasses,
   createTrainerRecordedClass,
-  getTrainerAnnouncements, 
+  getTrainerAnnouncements,
   createTrainerAnnouncement,
   uploadTrainerProfilePic
 } from '../services/trainerService';
-import { 
-  saveBatchAttendance, 
-  getAttendanceByBatchAndDate, 
+import {
+  saveBatchAttendance,
+  getAttendanceByBatchAndDate,
   getAttendanceForStudent,
   updateStudent,
   awardActivityScore,
@@ -60,9 +61,9 @@ import {
   formatCurrency,
   getStudentFeeDetails
 } from '../services/firebaseService';
-import { 
-  changeOwnPassword, 
-  validatePasswordStrength 
+import {
+  changeOwnPassword,
+  validatePasswordStrength
 } from '../services/authService';
 import SecureVideoPlayer from '../components/SecureVideoPlayer';
 import AcademiaCourseViewer from '../components/AcademiaCourseViewer';
@@ -165,7 +166,7 @@ const TrainerDashboard = () => {
     }
     try {
       queryClient.invalidateQueries();
-    } catch (_) {}
+    } catch (_) { }
   };
 
   const mustChangePassword = userProfile?.mustChangePassword === true;
@@ -182,8 +183,8 @@ const TrainerDashboard = () => {
   const isNewTrainer = Boolean(
     userProfile &&
     (userProfile.profileCompleted !== true ||
-     userProfile.mustChangePassword === true ||
-     userProfile.passwordChanged !== true)
+      userProfile.mustChangePassword === true ||
+      userProfile.passwordChanged !== true)
   );
 
   const [editingTrainerProfile, setEditingTrainerProfile] = useState(false);
@@ -252,7 +253,7 @@ const TrainerDashboard = () => {
           gender: trainerProfileGender,
           dob: trainerProfileDob
         });
-      } catch (_) {}
+      } catch (_) { }
       if (applyProfilePatch) applyProfilePatch(updates);
       setEditingTrainerProfile(false);
       showToast('Profile updated successfully ✓');
@@ -525,7 +526,7 @@ const TrainerDashboard = () => {
     return students.filter(s => {
       // Exclude any accidental trainer records
       if (s.role === 'trainer') return false;
-      
+
       // Batch filter
       if (studentBatchFilter !== 'all') {
         const bId = s.batch_id || s.batchId || '';
@@ -571,7 +572,7 @@ const TrainerDashboard = () => {
           setSelectedStudentDetails(prev => ({ ...prev, ...freshData }));
         }
       }
-    } catch (_) {}
+    } catch (_) { }
   };
 
   const openEditStudentModal = (student) => {
@@ -747,14 +748,21 @@ const TrainerDashboard = () => {
   const [loadingAttendance, setLoadingAttendance] = useState(false);
   const [savingAttendance, setSavingAttendance] = useState(false);
 
-  // Automatically select the first batch if none is currently selected
-  useEffect(() => {
-    if (!attBatchId && batches.length > 0) {
-      setAttBatchId(batches[0].id);
-    }
-  }, [batches, attBatchId]);
+  // Automatically select the first live-cohort batch (exclude ONLY Portal Students batch)
+  const attendanceBatches = useMemo(() => (batches || []).filter(b => {
+    const id = String(b?.id || b?.uid || b?.batchId || '').toLowerCase().trim();
+    const name = String(b?.name || '').toLowerCase().trim();
+    const code = String(b?.code || '').toLowerCase().trim();
+    return !(b?.isPortalOnly === true || id === 'batch_portal_students' || code === 'portal-std' || name === 'portal students');
+  }), [batches]);
 
-  const selectedAttBatch = useMemo(() => batches.find(b => b.id === attBatchId), [batches, attBatchId]);
+  useEffect(() => {
+    if (!attBatchId && attendanceBatches.length > 0) {
+      setAttBatchId(attendanceBatches[0].id);
+    }
+  }, [attendanceBatches, attBatchId]);
+
+  const selectedAttBatch = useMemo(() => attendanceBatches.find(b => b.id === attBatchId), [attendanceBatches, attBatchId]);
 
   const attBatchStudents = useMemo(() => {
     if (!attBatchId) return [];
@@ -764,7 +772,10 @@ const TrainerDashboard = () => {
     return students.filter(s => {
       if (s.role === 'trainer') return false;
       const sBId = String(s.batch_id || s.batchId || '');
-      const sBName = String(s.batch_name || s.batchName || s.batch || '').toLowerCase();
+      const sBName = String(s.batch_name || s.batchName || s.batch || '').toLowerCase().trim();
+      if (s.isPortalOnly === true || sBId.toLowerCase().trim() === 'batch_portal_students' || sBName === 'portal students') {
+        return false;
+      }
       const sId = String(s.id || s.uid || '');
 
       if (sBId && sBId === String(attBatchId)) return true;
@@ -1048,7 +1059,7 @@ const TrainerDashboard = () => {
   const filteredRecorded = useMemo(() => {
     return (recordedClasses || []).filter(c => {
       const query = (recordedSearchQuery || '').toLowerCase().trim();
-      const matchesSearch = !query || 
+      const matchesSearch = !query ||
         (c.title || '').toLowerCase().includes(query) ||
         (c.module || '').toLowerCase().includes(query) ||
         (c.course_title || c.course_name || '').toLowerCase().includes(query);
@@ -1319,7 +1330,7 @@ const TrainerDashboard = () => {
     }
   };
 
-    // ─── 7. ANNOUNCEMENTS ───────────────────────────────────────────────────
+  // ─── 7. ANNOUNCEMENTS ───────────────────────────────────────────────────
   const [showAnnModal, setShowAnnModal] = useState(false);
   const [annTitle, setAnnTitle] = useState('');
   const [annMessage, setAnnMessage] = useState('');
@@ -1502,8 +1513,8 @@ const TrainerDashboard = () => {
               <span className="srms-sidebar-brand-sub">Instructor Operations Center</span>
             </>
           )}
-          <button 
-            className="sidebar-toggle-btn" 
+          <button
+            className="sidebar-toggle-btn"
             onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
             style={{
               position: 'absolute',
@@ -1527,7 +1538,7 @@ const TrainerDashboard = () => {
 
         <nav className="sidebar-menu" style={{ overflowY: 'auto' }}>
           <span className="sidebar-section-label">Main Navigation</span>
-          
+
           <button className={`sidebar-link ${activeTab === 'dashboard' ? 'active' : ''}`} onClick={() => handleTabChange('dashboard')}>
             <Clock size={18} />
             <span className="sidebar-link-text">Dashboard</span>
@@ -1594,6 +1605,11 @@ const TrainerDashboard = () => {
             <span className="sidebar-link-text">Assignments</span>
           </button>
 
+          <button className={`sidebar-link ${activeTab === 'assessments' ? 'active' : ''}`} onClick={() => handleTabChange('assessments')}>
+            <ClipboardCheck size={18} />
+            <span className="sidebar-link-text">Assessments</span>
+          </button>
+
           <button className={`sidebar-link ${activeTab === 'announcements' ? 'active' : ''}`} onClick={() => handleTabChange('announcements')}>
             <Megaphone size={18} />
             <span className="sidebar-link-text">Announcements</span>
@@ -1642,16 +1658,16 @@ const TrainerDashboard = () => {
           </div>
 
           <div className="navbar-actions" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-            <button 
-              className="btn btn-outline btn-sm" 
+            <button
+              className="btn btn-outline btn-sm"
               onClick={openCreateBatchModal}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
             >
               <Plus size={15} /> New Batch
             </button>
 
-            <button 
-              className="btn btn-primary btn-sm" 
+            <button
+              className="btn btn-primary btn-sm"
               onClick={() => { setShowLiveModal(true); }}
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}
             >
@@ -1659,7 +1675,7 @@ const TrainerDashboard = () => {
             </button>
 
             <NotificationBell userId={currentUser?.uid} userRole="trainer" />
-            
+
             <div className="navbar-date-chip" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', background: 'var(--surface-alt)', padding: '6px 12px', borderRadius: 20 }}>
               <CalendarIcon size={14} />
               {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
@@ -1667,9 +1683,9 @@ const TrainerDashboard = () => {
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, paddingLeft: 12, borderLeft: '1.5px solid var(--border-color)' }}>
               <div style={{ width: 38, height: 38, borderRadius: '50%', overflow: 'hidden', border: '2px solid var(--primary-color)' }}>
-                <img 
-                  src={userProfile?.profilePic || userProfile?.profile_pic || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'} 
-                  alt="Trainer Profile" 
+                <img
+                  src={userProfile?.profilePic || userProfile?.profile_pic || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}
+                  alt="Trainer Profile"
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
               </div>
@@ -2095,8 +2111,8 @@ const TrainerDashboard = () => {
               <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--text-secondary)' }}>
                 <span>Showing <strong>{filteredTrainerStudents.length}</strong> of {students.length} students</span>
                 {(studentSearchQuery || studentBatchFilter !== 'all' || studentCourseFilter !== 'all' || studentStatusFilter !== 'all') && (
-                  <button 
-                    className="btn btn-ghost btn-xs" 
+                  <button
+                    className="btn btn-ghost btn-xs"
                     onClick={() => {
                       setStudentSearchQuery('');
                       setStudentBatchFilter('all');
@@ -2150,10 +2166,10 @@ const TrainerDashboard = () => {
                                 flexShrink: 0
                               }}>
                                 {(s.profile_pic || s.profilePhotoUrl) && (s.profile_pic || s.profilePhotoUrl).trim() !== '' ? (
-                                  <img 
-                                    src={s.profile_pic || s.profilePhotoUrl} 
-                                    alt={s.name} 
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
+                                  <img
+                                    src={s.profile_pic || s.profilePhotoUrl}
+                                    alt={s.name}
+                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                                     onError={(e) => { e.currentTarget.style.display = 'none'; }}
                                   />
                                 ) : (
@@ -2161,7 +2177,7 @@ const TrainerDashboard = () => {
                                 )}
                               </div>
                               <div>
-                                <div 
+                                <div
                                   style={{ fontWeight: 800, color: '#1E293B', cursor: 'pointer' }}
                                   onClick={() => openStudentDetails(s)}
                                 >
@@ -2223,25 +2239,25 @@ const TrainerDashboard = () => {
                           {/* Actions */}
                           <td style={{ padding: '14px 18px' }}>
                             <div style={{ display: 'flex', gap: 6 }}>
-                              <button 
-                                className="btn btn-outline btn-sm" 
-                                onClick={() => openStudentDetails(s)} 
+                              <button
+                                className="btn btn-outline btn-sm"
+                                onClick={() => openStudentDetails(s)}
                                 title="View Full Profile Details"
                                 style={{ padding: '5px 8px' }}
                               >
                                 <Eye size={14} /> Profile
                               </button>
-                              <button 
-                                className="btn btn-outline btn-sm" 
-                                onClick={() => openEditStudentModal(s)} 
+                              <button
+                                className="btn btn-outline btn-sm"
+                                onClick={() => openEditStudentModal(s)}
                                 title="Edit Student Info"
                                 style={{ padding: '5px 8px' }}
                               >
                                 <Pencil size={14} />
                               </button>
-                              <button 
-                                className="btn btn-outline btn-sm" 
-                                onClick={() => { setAwardPointsStudent(s); }} 
+                              <button
+                                className="btn btn-outline btn-sm"
+                                onClick={() => { setAwardPointsStudent(s); }}
                                 title="Award Activity Points"
                                 style={{ padding: '5px 8px', color: '#EC4899' }}
                               >
@@ -2332,9 +2348,9 @@ const TrainerDashboard = () => {
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
                 <div>
                   <label className="form-label">Select Assigned Batch *</label>
-                  <select className="form-select" value={attBatchId} onChange={e => setAttBatchId(e.target.value)}>
+                  <select className="form-select" style={{ height: '40px', padding: '6px 32px 6px 12px', lineHeight: 1.35, color: '#0F172A', backgroundColor: '#FFFFFF' }} value={attBatchId} onChange={e => setAttBatchId(e.target.value)}>
                     <option value="">-- Choose Batch --</option>
-                    {batches.map(b => (
+                    {attendanceBatches.map(b => (
                       <option key={b.id} value={b.id}>{b.name} ({b.course_name})</option>
                     ))}
                   </select>
@@ -2360,27 +2376,27 @@ const TrainerDashboard = () => {
                     </div>
 
                     <div style={{ display: 'flex', gap: 8 }}>
-                      <button 
-                        type="button" 
-                        className="btn btn-outline btn-sm" 
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
                         onClick={() => handleSelectAll('Present')}
                         style={{ borderColor: '#10B981', color: '#059669', fontWeight: 800, background: 'rgba(16,185,129,0.06)' }}
                       >
                         ✓ All Present
                       </button>
-                      <button 
-                        type="button" 
-                        className="btn btn-outline btn-sm" 
+                      <button
+                        type="button"
+                        className="btn btn-outline btn-sm"
                         onClick={() => handleSelectAll('Absent')}
                         style={{ borderColor: '#EF4444', color: '#DC2626', fontWeight: 800, background: 'rgba(239,68,68,0.06)' }}
                       >
                         ✗ All Absent
                       </button>
                       <button type="button" className="btn btn-ghost btn-sm" onClick={handleResetAttendance}>Reset</button>
-                      <button 
-                        type="button" 
-                        className="btn btn-primary btn-sm" 
-                        onClick={handleSaveAttendance} 
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm"
+                        onClick={handleSaveAttendance}
                         disabled={savingAttendance}
                         style={{ background: 'linear-gradient(135deg, #10B981, #059669)', border: 'none', color: '#FFF', fontWeight: 800, padding: '6px 18px', borderRadius: '8px', boxShadow: '0 4px 12px rgba(16,185,129,0.3)' }}
                       >
@@ -2605,460 +2621,89 @@ const TrainerDashboard = () => {
             })()
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', width: '100%' }}>
-            <FilterBar
-              searchPlaceholder="Search Recorded Class"
-              searchValue={recordedSearchQuery}
-              onSearchChange={(val) => setRecordedSearchQuery(val)}
-              filters={[
-                {
-                  label: 'Course',
-                  value: recordedCourseFilter,
-                  onChange: (val) => setRecordedCourseFilter(val),
-                  options: Array.from(new Set(recordedClasses.map(c => c.course_title || c.course_name))).filter(Boolean).map(c => ({ value: c, label: c }))
-                },
-                {
-                  label: 'Batch',
-                  value: recordedBatchFilter,
-                  onChange: (val) => setRecordedBatchFilter(val),
-                  options: batches.map(b => ({ value: b.id, label: b.name }))
-                },
-                {
-                  label: 'Status',
-                  value: recordedVisibilityFilter,
-                  onChange: (val) => setRecordedVisibilityFilter(val),
-                  options: [
-                    { value: 'everyone', label: 'Everyone' },
-                    { value: 'paid', label: 'Paid Only' }
-                  ]
-                }
-              ]}
-              showDateFilter={true}
-              activeQuickFilter={recordedDateFilter}
-              onQuickFilterChange={(pill) => setRecordedDateFilter(pill)}
-              startDateValue={recordedStartDateFilter}
-              endDateValue={recordedEndDateFilter}
-              onStartDateChange={(val) => setRecordedStartDateFilter(val)}
-              onEndDateChange={(val) => setRecordedEndDateFilter(val)}
-              onExportCSV={exportRecordedClassesToCSV}
-              onExportExcel={exportRecordedClassesToExcel}
-              onExportPDF={exportRecordedClassesToPDF}
-              actionLabel="+ Add Recorded Class"
-              onActionClick={() => {
-                setEditingRecordedClass(null);
-                const targetPl = customPlaylists[0];
-                setSelectedBatchId(targetPl ? `playlist:${targetPl.id}` : '');
-                if (targetPl && targetPl.course_name) {
-                  setRecCourseTitle(targetPl.course_name);
-                }
-                setShowRecordedClassModal(true);
-              }}
-            />
+              <FilterBar
+                searchPlaceholder="Search Recorded Class"
+                searchValue={recordedSearchQuery}
+                onSearchChange={(val) => setRecordedSearchQuery(val)}
+                filters={[
+                  {
+                    label: 'Course',
+                    value: recordedCourseFilter,
+                    onChange: (val) => setRecordedCourseFilter(val),
+                    options: Array.from(new Set(recordedClasses.map(c => c.course_title || c.course_name))).filter(Boolean).map(c => ({ value: c, label: c }))
+                  },
+                  {
+                    label: 'Batch',
+                    value: recordedBatchFilter,
+                    onChange: (val) => setRecordedBatchFilter(val),
+                    options: batches.map(b => ({ value: b.id, label: b.name }))
+                  },
+                  {
+                    label: 'Status',
+                    value: recordedVisibilityFilter,
+                    onChange: (val) => setRecordedVisibilityFilter(val),
+                    options: [
+                      { value: 'everyone', label: 'Everyone' },
+                      { value: 'paid', label: 'Paid Only' }
+                    ]
+                  }
+                ]}
+                showDateFilter={true}
+                activeQuickFilter={recordedDateFilter}
+                onQuickFilterChange={(pill) => setRecordedDateFilter(pill)}
+                startDateValue={recordedStartDateFilter}
+                endDateValue={recordedEndDateFilter}
+                onStartDateChange={(val) => setRecordedStartDateFilter(val)}
+                onEndDateChange={(val) => setRecordedEndDateFilter(val)}
+                onExportCSV={exportRecordedClassesToCSV}
+                onExportExcel={exportRecordedClassesToExcel}
+                onExportPDF={exportRecordedClassesToPDF}
+                actionLabel="+ Add Recorded Class"
+                onActionClick={() => {
+                  setEditingRecordedClass(null);
+                  const targetPl = customPlaylists[0];
+                  setSelectedBatchId(targetPl ? `playlist:${targetPl.id}` : '');
+                  if (targetPl && targetPl.course_name) {
+                    setRecCourseTitle(targetPl.course_name);
+                  }
+                  setShowRecordedClassModal(true);
+                }}
+              />
 
-            {/* ─── TWO-LEVEL PLAYLIST CONTAINER SYSTEM ─── */}
-            {!selectedPlaylistBatch ? (
-              /* LEVEL 1: PLAYLIST CONTAINERS DIRECTORY */
-              <div style={{
-                display: 'flex',
-                flexDirection: 'column',
-                minHeight: '520px',
-                width: '100%',
-                gap: '24px',
-                background: 'linear-gradient(135deg, rgba(240, 249, 255, 0.65) 0%, rgba(245, 243, 255, 0.75) 45%, rgba(254, 243, 199, 0.35) 80%, rgba(236, 253, 245, 0.65) 100%)',
-                backdropFilter: 'blur(30px)',
-                WebkitBackdropFilter: 'blur(30px)',
-                border: '1px solid rgba(255, 255, 255, 0.9)',
-                borderRadius: 28,
-                padding: '26px 28px',
-                boxShadow: '0 20px 45px -10px rgba(99, 102, 241, 0.08), 0 1px 3px rgba(0, 0, 0, 0.02)',
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
-                  <div>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(255, 255, 255, 0.8)', backdropFilter: 'blur(8px)', padding: '4px 12px', borderRadius: 999, border: '1px solid rgba(255, 255, 255, 0.95)', marginBottom: 6 }}>
-                      <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#6366F1' }} />
-                      <span style={{ fontSize: 11, fontWeight: 750, color: '#4F46E5', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Curriculum & Recording Studio</span>
-                    </div>
-                    <h4 style={{ fontSize: '20px', fontWeight: '800', margin: '0 0 4px', color: '#0F172A', letterSpacing: '-0.3px' }}>
-                      Course Playlists & Recording Containers
-                    </h4>
-                    <p style={{ fontSize: '13px', color: '#64748B', margin: 0, fontWeight: 500 }}>
-                      Automatic batch curriculum playlists and custom curated playlists with audience controls.
-                    </p>
-                  </div>
-                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => {
-                        setEditingPlaylist(null);
-                        setPlaylistFormName('');
-                        setPlaylistFormCourse('');
-                        setPlaylistFormDescription('');
-                        setPlaylistFormThumbnail('');
-                        setPlaylistThumbnailType('url');
-                        setPlaylistFormAccess('all');
-                        setPlaylistFormBatchId('');
-                        setShowPlaylistModal(true);
-                      }}
-                      style={{
-                        borderRadius: 999,
-                        padding: '8px 18px',
-                        fontWeight: 750,
-                        fontSize: '13px',
-                        background: 'rgba(255, 255, 255, 0.9)',
-                        backdropFilter: 'blur(8px)',
-                        border: '1px solid rgba(203, 213, 225, 0.85)',
-                        color: '#0F172A',
-                        boxShadow: '0 2px 6px rgba(0,0,0,0.04)',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      <Plus size={15} /> Create Playlist
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => {
-                        setEditingRecordedClass(null);
-                        const targetPl = customPlaylists[0];
-                        setSelectedBatchId(targetPl ? `playlist:${targetPl.id}` : '');
-                        if (targetPl && targetPl.course_name) {
-                          setRecCourseTitle(targetPl.course_name);
-                        }
-                        setShowRecordedClassModal(true);
-                      }}
-                      style={{
-                        borderRadius: 999,
-                        padding: '8px 18px',
-                        fontWeight: 750,
-                        fontSize: '13px',
-                        background: 'linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)',
-                        color: '#FFFFFF',
-                        border: 'none',
-                        boxShadow: '0 4px 14px rgba(99, 102, 241, 0.3)',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                      }}
-                    >
-                      <Plus size={15} /> Upload Video
-                    </button>
-                  </div>
-                </div>
-
-                {/* PLAYLIST CONTAINERS GRID */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '22px' }}>
-                  
-                  {/* CURATED & CUSTOM PLAYLISTS */}
-                  
-                  {customPlaylists.map((playlist, idx) => {
-                    const plId = String(playlist.id || playlist.uid);
-                    const plRecordings = (recordedClasses || []).filter(r => String(r.playlist_id) === plId || String(r.batch_id) === plId);
-                    const plDurationSec = plRecordings.reduce((acc, r) => acc + parseDurationToSeconds(r.duration), 0);
-                    const isAll = playlist.access_type === 'all' || !playlist.batch_id;
-                    const theme = PLAYLIST_CARD_THEMES[idx % PLAYLIST_CARD_THEMES.length];
-
-                    return (
-                      <div
-                        key={`custom-${plId}`}
-                        style={{
-                          background: theme.bg,
-                          border: `1.5px solid ${theme.border}`,
-                          borderRadius: 24,
-                          overflow: 'hidden',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          boxShadow: theme.shadow,
-                          transition: 'transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1)',
-                          position: 'relative',
-                          backdropFilter: 'blur(20px)',
-                          WebkitBackdropFilter: 'blur(20px)',
-                        }}
-                        className="clickable-card-hover"
-                      >
-                        {/* Sleek Typography & Track Header - Zero Images, Modern Clean UI */}
-                        <div style={{ padding: '12px 12px 0 12px' }}>
-                          <div style={{
-                            minHeight: 140,
-                            position: 'relative',
-                            borderRadius: 18,
-                            overflow: 'hidden',
-                            background: `linear-gradient(135deg, ${theme.accent}2A 0%, #0F172A 100%)`,
-                            boxShadow: '0 6px 18px rgba(15, 23, 42, 0.12)',
-                            border: `1px solid ${theme.border}`,
-                            display: 'flex',
-                            flexDirection: 'column',
-                            justifyContent: 'space-between',
-                            padding: '16px 18px',
-                          }}>
-                            {/* Decorative background subtle glow */}
-                            <div style={{
-                              position: 'absolute',
-                              right: -20,
-                              top: -20,
-                              width: 130,
-                              height: 130,
-                              borderRadius: '50%',
-                              background: theme.accent,
-                              opacity: 0.22,
-                              filter: 'blur(35px)',
-                              pointerEvents: 'none'
-                            }} />
-
-                            {/* Top Row: Track Badge + Access Pill + Action Buttons */}
-                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'relative', zIndex: 2 }}>
-                              <span style={{
-                                fontSize: 11,
-                                fontWeight: 750,
-                                background: 'rgba(255, 255, 255, 0.15)',
-                                backdropFilter: 'blur(10px)',
-                                WebkitBackdropFilter: 'blur(10px)',
-                                color: '#FFFFFF',
-                                padding: '4px 12px',
-                                borderRadius: 999,
-                                border: '1px solid rgba(255, 255, 255, 0.2)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: 6,
-                              }}>
-                                <span style={{ width: 6, height: 6, borderRadius: '50%', background: theme.accent, boxShadow: `0 0 8px ${theme.accent}` }} />
-                                {playlist.course_name || 'Curriculum Track'}
-                              </span>
-
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <span style={{
-                                  fontSize: 11,
-                                  fontWeight: 800,
-                                  background: isAll ? 'rgba(16, 185, 129, 0.25)' : 'rgba(124, 58, 237, 0.25)',
-                                  border: `1px solid ${isAll ? '#10B981' : '#A78BFA'}`,
-                                  color: isAll ? '#6EE7B7' : '#DDD6FE',
-                                  padding: '4px 10px',
-                                  borderRadius: 999,
-                                  backdropFilter: 'blur(6px)',
-                                }}>
-                                  {isAll ? '🌐 All' : `🔒 ${playlist.batch_name || 'Cohort'}`}
-                                </span>
-
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setEditingPlaylist(playlist);
-                                    setPlaylistFormName(playlist.name || '');
-                                    setPlaylistFormCourse(playlist.course_name || '');
-                                    setPlaylistFormDescription(playlist.description || '');
-                                    setPlaylistFormAccess(playlist.access_type || 'all');
-                                    setPlaylistFormBatchId(playlist.batch_id || '');
-                                    setShowPlaylistModal(true);
-                                  }}
-                                  style={{
-                                    width: 28,
-                                    height: 28,
-                                    borderRadius: '50%',
-                                    background: 'rgba(255, 255, 255, 0.18)',
-                                    backdropFilter: 'blur(6px)',
-                                    border: '1px solid rgba(255, 255, 255, 0.25)',
-                                    color: '#FFFFFF',
-                                    cursor: 'pointer',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
-                                  }}
-                                  title="Edit Playlist"
-                                >
-                                  <Pencil size={12} />
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleDeletePlaylist(plId);
-                                  }}
-                                  style={{
-                                    width: 28,
-                                    height: 28,
-                                    borderRadius: '50%',
-                                    background: '#EF4444',
-                                    border: 'none',
-                                    color: '#FFFFFF',
-                                    cursor: 'pointer',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
-                                  }}
-                                  title="Delete Playlist"
-                                >
-                                  <Trash2 size={12} />
-                                </button>
-                              </div>
-                            </div>
-
-                            {/* Bottom Row: Modern Tile Icon + Playlist Title */}
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 12, position: 'relative', zIndex: 2, marginTop: 14 }}>
-                              <div style={{
-                                width: 40,
-                                height: 40,
-                                borderRadius: 12,
-                                background: `linear-gradient(135deg, ${theme.accent} 0%, #1E293B 100%)`,
-                                border: '1px solid rgba(255, 255, 255, 0.25)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                flexShrink: 0,
-                                boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
-                              }}>
-                                <BookOpen size={19} color="#FFFFFF" />
-                              </div>
-                              <h5 style={{
-                                fontSize: '17px',
-                                fontWeight: '850',
-                                margin: 0,
-                                color: '#FFFFFF',
-                                textShadow: '0 2px 6px rgba(0,0,0,0.7)',
-                                letterSpacing: '-0.3px',
-                                lineHeight: 1.25,
-                                display: '-webkit-box',
-                                WebkitLineClamp: 2,
-                                WebkitBoxOrient: 'vertical',
-                                overflow: 'hidden'
-                              }}>
-                                {playlist.name}
-                              </h5>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '12.5px', color: '#475569' }}>
-                              <span style={{ fontWeight: 600 }}>Access:</span>
-                              <strong style={{ color: '#0F172A', fontWeight: 750 }}>{isAll ? 'All Portal Trainees' : (playlist.batch_name || 'Cohort')}</strong>
-                            </div>
-                          </div>
-
-                          <div style={{
-                            display: 'grid',
-                            gridTemplateColumns: '1fr 1fr',
-                            gap: 10,
-                            background: 'rgba(255, 255, 255, 0.75)',
-                            backdropFilter: 'blur(10px)',
-                            WebkitBackdropFilter: 'blur(10px)',
-                            border: '1px solid rgba(255, 255, 255, 0.9)',
-                            padding: '10px 14px',
-                            borderRadius: 14,
-                            boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
-                          }}>
-                            <div>
-                              <div style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>Total Videos</div>
-                              <div style={{ fontSize: '14px', fontWeight: 800, color: '#0F172A', marginTop: 1 }}>
-                                {plRecordings.length} Lessons
-                              </div>
-                            </div>
-                            <div>
-                              <div style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>Total Duration</div>
-                              <div style={{ fontSize: '14px', fontWeight: 800, color: '#0F172A', marginTop: 1 }}>
-                                {formatSecondsToDisplay(plDurationSec)}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div style={{ display: 'flex', gap: 10, marginTop: 'auto', paddingTop: 4 }}>
-                            <button
-                              type="button"
-                              className="btn"
-                              onClick={() => {
-                                setSelectedBatchId(`playlist:${plId}`);
-                                if (playlist.course_name) setRecCourseTitle(playlist.course_name);
-                                setShowRecordedClassModal(true);
-                              }}
-                              style={{
-                                flex: 1,
-                                padding: '9px 12px',
-                                fontSize: '12px',
-                                borderRadius: 999,
-                                fontWeight: 750,
-                                background: 'rgba(255, 255, 255, 0.85)',
-                                border: '1px solid rgba(203, 213, 225, 0.8)',
-                                color: '#1E293B',
-                                cursor: 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                gap: 5,
-                              }}
-                            >
-                              <Plus size={13} /> Add Video
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-primary"
-                              onClick={() => setSelectedPlaylistBatch({ ...playlist, isCustom: true })}
-                              style={{
-                                flex: 1.3,
-                                padding: '9px 14px',
-                                fontSize: '12px',
-                                borderRadius: 999,
-                                fontWeight: 750,
-                                background: 'linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)',
-                                color: '#FFFFFF',
-                                border: 'none',
-                                boxShadow: '0 4px 14px rgba(99, 102, 241, 0.3)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                gap: 6,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <span>Open Playlist</span>
-                              <ArrowRight size={13} />
-                            </button>
-                          </div>
-                        </div>
+              {/* ─── TWO-LEVEL PLAYLIST CONTAINER SYSTEM ─── */}
+              {!selectedPlaylistBatch ? (
+                /* LEVEL 1: PLAYLIST CONTAINERS DIRECTORY */
+                <div style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  minHeight: '520px',
+                  width: '100%',
+                  gap: '24px',
+                  background: 'linear-gradient(135deg, rgba(240, 249, 255, 0.65) 0%, rgba(245, 243, 255, 0.75) 45%, rgba(254, 243, 199, 0.35) 80%, rgba(236, 253, 245, 0.65) 100%)',
+                  backdropFilter: 'blur(30px)',
+                  WebkitBackdropFilter: 'blur(30px)',
+                  border: '1px solid rgba(255, 255, 255, 0.9)',
+                  borderRadius: 28,
+                  padding: '26px 28px',
+                  boxShadow: '0 20px 45px -10px rgba(99, 102, 241, 0.08), 0 1px 3px rgba(0, 0, 0, 0.02)',
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px' }}>
+                    <div>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'rgba(255, 255, 255, 0.8)', backdropFilter: 'blur(8px)', padding: '4px 12px', borderRadius: 999, border: '1px solid rgba(255, 255, 255, 0.95)', marginBottom: 6 }}>
+                        <span style={{ width: 7, height: 7, borderRadius: '50%', background: '#6366F1' }} />
+                        <span style={{ fontSize: 11, fontWeight: 750, color: '#4F46E5', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Curriculum & Recording Studio</span>
                       </div>
-                    );
-                  })}
-
-                  {customPlaylists.length === 0 && (
-                    <div style={{
-                      gridColumn: '1 / -1',
-                      padding: '60px 24px',
-                      textAlign: 'center',
-                      background: 'rgba(255, 255, 255, 0.85)',
-                      borderRadius: 24,
-                      border: '1.5px dashed rgba(203, 213, 225, 0.9)',
-                      backdropFilter: 'blur(12px)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}>
-                      <div style={{
-                        width: 68,
-                        height: 68,
-                        borderRadius: '50%',
-                        background: 'rgba(99, 102, 241, 0.12)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        marginBottom: 16,
-                        color: '#4F46E5',
-                      }}>
-                        <PlayCircle size={36} />
-                      </div>
-                      <h4 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 6px', color: '#0F172A' }}>No Playlists Created Yet</h4>
-                      <p style={{ fontSize: 13, color: '#64748B', maxWidth: 440, margin: '0 0 20px', lineHeight: 1.5 }}>
-                        Create dedicated playlists for open access (all students) or restrict them to specific batch cohorts. Lessons are organized cleanly within playlists.
+                      <h4 style={{ fontSize: '20px', fontWeight: '800', margin: '0 0 4px', color: '#0F172A', letterSpacing: '-0.3px' }}>
+                        Course Playlists & Recording Containers
+                      </h4>
+                      <p style={{ fontSize: '13px', color: '#64748B', margin: 0, fontWeight: 500 }}>
+                        Automatic batch curriculum playlists and custom curated playlists with audience controls.
                       </p>
+                    </div>
+                    <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                       <button
                         type="button"
-                        className="btn btn-primary"
+                        className="btn"
                         onClick={() => {
                           setEditingPlaylist(null);
                           setPlaylistFormName('');
@@ -3072,262 +2717,633 @@ const TrainerDashboard = () => {
                         }}
                         style={{
                           borderRadius: 999,
-                          padding: '10px 24px',
+                          padding: '8px 18px',
                           fontWeight: 750,
                           fontSize: '13px',
+                          background: 'rgba(255, 255, 255, 0.9)',
+                          backdropFilter: 'blur(8px)',
+                          border: '1px solid rgba(203, 213, 225, 0.85)',
+                          color: '#0F172A',
+                          boxShadow: '0 2px 6px rgba(0,0,0,0.04)',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
                         }}
                       >
-                        <Plus size={15} /> Create First Playlist
+                        <Plus size={15} /> Create Playlist
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => {
+                          setEditingRecordedClass(null);
+                          const targetPl = customPlaylists[0];
+                          setSelectedBatchId(targetPl ? `playlist:${targetPl.id}` : '');
+                          if (targetPl && targetPl.course_name) {
+                            setRecCourseTitle(targetPl.course_name);
+                          }
+                          setShowRecordedClassModal(true);
+                        }}
+                        style={{
+                          borderRadius: 999,
+                          padding: '8px 18px',
+                          fontWeight: 750,
+                          fontSize: '13px',
+                          background: 'linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)',
+                          color: '#FFFFFF',
+                          border: 'none',
+                          boxShadow: '0 4px 14px rgba(99, 102, 241, 0.3)',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                        }}
+                      >
+                        <Plus size={15} /> Upload Video
                       </button>
                     </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              /* LEVEL 2: DRILL-DOWN VIDEOS WITH TOPICS INSIDE SELECTED PLAYLIST */
-              <div className="dashboard-card-section" style={{ display: 'flex', flexDirection: 'column', minHeight: '500px', width: '100%', gap: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, borderBottom: '1.5px solid #F1F5F9', paddingBottom: '16px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPlaylistBatch(null)}
-                      style={{
-                        background: '#F1F5F9',
-                        border: 'none',
-                        borderRadius: 999,
-                        padding: '8px 16px',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        fontSize: '13px',
-                        fontWeight: 700,
-                        color: '#334155',
-                      }}
-                    >
-                      <ArrowLeft size={15} />
-                      Back to All Playlists
-                    </button>
-                    <div>
-                      <h4 style={{ fontSize: '18px', fontWeight: '800', margin: '0 0 2px', color: '#1E293B' }}>
-                        {selectedPlaylistBatch.name}
-                      </h4>
-                      <span style={{ fontSize: '12.5px', color: '#64748B' }}>
-                        {selectedPlaylistBatch.course_name || 'Course Curriculum'} • {selectedPlaylistBatch.isCustom ? 'Custom Playlist' : 'Batch Cohort'}
-                      </span>
-                    </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                    {selectedPlaylistBatch.isCustom && (
-                      <>
+                  {/* PLAYLIST CONTAINERS GRID */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '22px' }}>
+
+                    {/* CURATED & CUSTOM PLAYLISTS */}
+
+                    {customPlaylists.map((playlist, idx) => {
+                      const plId = String(playlist.id || playlist.uid);
+                      const plRecordings = (recordedClasses || []).filter(r => String(r.playlist_id) === plId || String(r.batch_id) === plId);
+                      const plDurationSec = plRecordings.reduce((acc, r) => acc + parseDurationToSeconds(r.duration), 0);
+                      const isAll = playlist.access_type === 'all' || !playlist.batch_id;
+                      const theme = PLAYLIST_CARD_THEMES[idx % PLAYLIST_CARD_THEMES.length];
+
+                      return (
+                        <div
+                          key={`custom-${plId}`}
+                          style={{
+                            background: theme.bg,
+                            border: `1.5px solid ${theme.border}`,
+                            borderRadius: 24,
+                            overflow: 'hidden',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            boxShadow: theme.shadow,
+                            transition: 'transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1)',
+                            position: 'relative',
+                            backdropFilter: 'blur(20px)',
+                            WebkitBackdropFilter: 'blur(20px)',
+                          }}
+                          className="clickable-card-hover"
+                        >
+                          {/* Sleek Typography & Track Header - Zero Images, Modern Clean UI */}
+                          <div style={{ padding: '12px 12px 0 12px' }}>
+                            <div style={{
+                              minHeight: 140,
+                              position: 'relative',
+                              borderRadius: 18,
+                              overflow: 'hidden',
+                              background: `linear-gradient(135deg, ${theme.accent}2A 0%, #0F172A 100%)`,
+                              boxShadow: '0 6px 18px rgba(15, 23, 42, 0.12)',
+                              border: `1px solid ${theme.border}`,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'space-between',
+                              padding: '16px 18px',
+                            }}>
+                              {/* Decorative background subtle glow */}
+                              <div style={{
+                                position: 'absolute',
+                                right: -20,
+                                top: -20,
+                                width: 130,
+                                height: 130,
+                                borderRadius: '50%',
+                                background: theme.accent,
+                                opacity: 0.22,
+                                filter: 'blur(35px)',
+                                pointerEvents: 'none'
+                              }} />
+
+                              {/* Top Row: Track Badge + Access Pill + Action Buttons */}
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'relative', zIndex: 2 }}>
+                                <span style={{
+                                  fontSize: 11,
+                                  fontWeight: 750,
+                                  background: 'rgba(255, 255, 255, 0.15)',
+                                  backdropFilter: 'blur(10px)',
+                                  WebkitBackdropFilter: 'blur(10px)',
+                                  color: '#FFFFFF',
+                                  padding: '4px 12px',
+                                  borderRadius: 999,
+                                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                }}>
+                                  <span style={{ width: 6, height: 6, borderRadius: '50%', background: theme.accent, boxShadow: `0 0 8px ${theme.accent}` }} />
+                                  {playlist.course_name || 'Curriculum Track'}
+                                </span>
+
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                  <span style={{
+                                    fontSize: 11,
+                                    fontWeight: 800,
+                                    background: isAll ? 'rgba(16, 185, 129, 0.25)' : 'rgba(124, 58, 237, 0.25)',
+                                    border: `1px solid ${isAll ? '#10B981' : '#A78BFA'}`,
+                                    color: isAll ? '#6EE7B7' : '#DDD6FE',
+                                    padding: '4px 10px',
+                                    borderRadius: 999,
+                                    backdropFilter: 'blur(6px)',
+                                  }}>
+                                    {isAll ? '🌐 All' : `🔒 ${playlist.batch_name || 'Cohort'}`}
+                                  </span>
+
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setEditingPlaylist(playlist);
+                                      setPlaylistFormName(playlist.name || '');
+                                      setPlaylistFormCourse(playlist.course_name || '');
+                                      setPlaylistFormDescription(playlist.description || '');
+                                      setPlaylistFormAccess(playlist.access_type || 'all');
+                                      setPlaylistFormBatchId(playlist.batch_id || '');
+                                      setShowPlaylistModal(true);
+                                    }}
+                                    style={{
+                                      width: 28,
+                                      height: 28,
+                                      borderRadius: '50%',
+                                      background: 'rgba(255, 255, 255, 0.18)',
+                                      backdropFilter: 'blur(6px)',
+                                      border: '1px solid rgba(255, 255, 255, 0.25)',
+                                      color: '#FFFFFF',
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      boxShadow: '0 2px 6px rgba(0,0,0,0.1)',
+                                    }}
+                                    title="Edit Playlist"
+                                  >
+                                    <Pencil size={12} />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleDeletePlaylist(plId);
+                                    }}
+                                    style={{
+                                      width: 28,
+                                      height: 28,
+                                      borderRadius: '50%',
+                                      background: '#EF4444',
+                                      border: 'none',
+                                      color: '#FFFFFF',
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
+                                    }}
+                                    title="Delete Playlist"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Bottom Row: Modern Tile Icon + Playlist Title */}
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 12, position: 'relative', zIndex: 2, marginTop: 14 }}>
+                                <div style={{
+                                  width: 40,
+                                  height: 40,
+                                  borderRadius: 12,
+                                  background: `linear-gradient(135deg, ${theme.accent} 0%, #1E293B 100%)`,
+                                  border: '1px solid rgba(255, 255, 255, 0.25)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  flexShrink: 0,
+                                  boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
+                                }}>
+                                  <BookOpen size={19} color="#FFFFFF" />
+                                </div>
+                                <h5 style={{
+                                  fontSize: '17px',
+                                  fontWeight: '850',
+                                  margin: 0,
+                                  color: '#FFFFFF',
+                                  textShadow: '0 2px 6px rgba(0,0,0,0.7)',
+                                  letterSpacing: '-0.3px',
+                                  lineHeight: 1.25,
+                                  display: '-webkit-box',
+                                  WebkitLineClamp: 2,
+                                  WebkitBoxOrient: 'vertical',
+                                  overflow: 'hidden'
+                                }}>
+                                  {playlist.name}
+                                </h5>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '12.5px', color: '#475569' }}>
+                                <span style={{ fontWeight: 600 }}>Access:</span>
+                                <strong style={{ color: '#0F172A', fontWeight: 750 }}>{isAll ? 'All Portal Trainees' : (playlist.batch_name || 'Cohort')}</strong>
+                              </div>
+                            </div>
+
+                            <div style={{
+                              display: 'grid',
+                              gridTemplateColumns: '1fr 1fr',
+                              gap: 10,
+                              background: 'rgba(255, 255, 255, 0.75)',
+                              backdropFilter: 'blur(10px)',
+                              WebkitBackdropFilter: 'blur(10px)',
+                              border: '1px solid rgba(255, 255, 255, 0.9)',
+                              padding: '10px 14px',
+                              borderRadius: 14,
+                              boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
+                            }}>
+                              <div>
+                                <div style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>Total Videos</div>
+                                <div style={{ fontSize: '14px', fontWeight: 800, color: '#0F172A', marginTop: 1 }}>
+                                  {plRecordings.length} Lessons
+                                </div>
+                              </div>
+                              <div>
+                                <div style={{ fontSize: '11px', color: '#64748B', fontWeight: 600 }}>Total Duration</div>
+                                <div style={{ fontSize: '14px', fontWeight: 800, color: '#0F172A', marginTop: 1 }}>
+                                  {formatSecondsToDisplay(plDurationSec)}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div style={{ display: 'flex', gap: 10, marginTop: 'auto', paddingTop: 4 }}>
+                              <button
+                                type="button"
+                                className="btn"
+                                onClick={() => {
+                                  setSelectedBatchId(`playlist:${plId}`);
+                                  if (playlist.course_name) setRecCourseTitle(playlist.course_name);
+                                  setShowRecordedClassModal(true);
+                                }}
+                                style={{
+                                  flex: 1,
+                                  padding: '9px 12px',
+                                  fontSize: '12px',
+                                  borderRadius: 999,
+                                  fontWeight: 750,
+                                  background: 'rgba(255, 255, 255, 0.85)',
+                                  border: '1px solid rgba(203, 213, 225, 0.8)',
+                                  color: '#1E293B',
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: 5,
+                                }}
+                              >
+                                <Plus size={13} /> Add Video
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-primary"
+                                onClick={() => setSelectedPlaylistBatch({ ...playlist, isCustom: true })}
+                                style={{
+                                  flex: 1.3,
+                                  padding: '9px 14px',
+                                  fontSize: '12px',
+                                  borderRadius: 999,
+                                  fontWeight: 750,
+                                  background: 'linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)',
+                                  color: '#FFFFFF',
+                                  border: 'none',
+                                  boxShadow: '0 4px 14px rgba(99, 102, 241, 0.3)',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  gap: 6,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <span>Open Playlist</span>
+                                <ArrowRight size={13} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {customPlaylists.length === 0 && (
+                      <div style={{
+                        gridColumn: '1 / -1',
+                        padding: '60px 24px',
+                        textAlign: 'center',
+                        background: 'rgba(255, 255, 255, 0.85)',
+                        borderRadius: 24,
+                        border: '1.5px dashed rgba(203, 213, 225, 0.9)',
+                        backdropFilter: 'blur(12px)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}>
+                        <div style={{
+                          width: 68,
+                          height: 68,
+                          borderRadius: '50%',
+                          background: 'rgba(99, 102, 241, 0.12)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          marginBottom: 16,
+                          color: '#4F46E5',
+                        }}>
+                          <PlayCircle size={36} />
+                        </div>
+                        <h4 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 6px', color: '#0F172A' }}>No Playlists Created Yet</h4>
+                        <p style={{ fontSize: 13, color: '#64748B', maxWidth: 440, margin: '0 0 20px', lineHeight: 1.5 }}>
+                          Create dedicated playlists for open access (all students) or restrict them to specific batch cohorts. Lessons are organized cleanly within playlists.
+                        </p>
                         <button
                           type="button"
+                          className="btn btn-primary"
                           onClick={() => {
-                            setEditingPlaylist(selectedPlaylistBatch);
-                            setPlaylistFormName(selectedPlaylistBatch.name || '');
-                            setPlaylistFormCourse(selectedPlaylistBatch.course_name || '');
-                            setPlaylistFormDescription(selectedPlaylistBatch.description || '');
-                            setPlaylistFormThumbnail(selectedPlaylistBatch.thumbnail || '');
-                            setPlaylistThumbnailType(selectedPlaylistBatch.thumbnail ? 'url' : 'url');
-                            setPlaylistFormAccess(selectedPlaylistBatch.access_type || 'all');
-                            setPlaylistFormBatchId(selectedPlaylistBatch.batch_id || '');
+                            setEditingPlaylist(null);
+                            setPlaylistFormName('');
+                            setPlaylistFormCourse('');
+                            setPlaylistFormDescription('');
+                            setPlaylistFormThumbnail('');
+                            setPlaylistThumbnailType('url');
+                            setPlaylistFormAccess('all');
+                            setPlaylistFormBatchId('');
                             setShowPlaylistModal(true);
                           }}
-                          className="btn btn-outline"
-                          style={{ borderRadius: 999, padding: '8px 16px', fontWeight: 700, fontSize: '13px' }}
-                        >
-                          <Pencil size={14} /> Edit Playlist
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePlaylist(selectedPlaylistBatch.id || selectedPlaylistBatch.uid)}
                           style={{
-                            background: '#FEE2E2',
-                            color: '#DC2626',
-                            border: '1px solid #FECACA',
                             borderRadius: 999,
-                            padding: '8px 16px',
-                            fontWeight: 700,
+                            padding: '10px 24px',
+                            fontWeight: 750,
                             fontSize: '13px',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 6,
                           }}
                         >
-                          <Trash2 size={14} /> Delete Playlist
+                          <Plus size={15} /> Create First Playlist
                         </button>
-                      </>
+                      </div>
                     )}
-
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => {
-                        const targetVal = selectedPlaylistBatch.isCustom ? `playlist:${selectedPlaylistBatch.id}` : `batch:${selectedPlaylistBatch.id}`;
-                        setSelectedBatchId(targetVal);
-                        if (selectedPlaylistBatch.course_name) setRecCourseTitle(selectedPlaylistBatch.course_name);
-                        setShowRecordedClassModal(true);
-                      }}
-                      style={{ borderRadius: 999, padding: '8px 18px', fontWeight: 700 }}
-                    >
-                      <Plus size={15} /> Add Lesson to this Playlist
-                    </button>
                   </div>
                 </div>
-
-                {/* Filter and List for this Playlist */}
-                {(() => {
-                  const targetId = String(selectedPlaylistBatch.id || selectedPlaylistBatch.uid);
-                  const isCustom = selectedPlaylistBatch.isCustom;
-                  const playlistLessons = (recordedClasses || []).filter(r => {
-                    if (isCustom) {
-                      return String(r.playlist_id) === targetId || String(r.batch_id) === targetId;
-                    }
-                    return String(r.batch_id || r.batchId) === targetId || String(r.playlist_id) === targetId;
-                  });
-
-                  const playlistTotalDuration = playlistLessons.reduce((acc, r) => acc + parseDurationToSeconds(r.duration), 0);
-
-                  return (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-                      <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap', background: '#F8FAFC', padding: '12px 18px', borderRadius: 14, fontSize: '13px' }}>
-                        <span style={{ fontWeight: 700, color: '#1E293B' }}>
-                          Playlist Overview:
+              ) : (
+                /* LEVEL 2: DRILL-DOWN VIDEOS WITH TOPICS INSIDE SELECTED PLAYLIST */
+                <div className="dashboard-card-section" style={{ display: 'flex', flexDirection: 'column', minHeight: '500px', width: '100%', gap: '16px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, borderBottom: '1.5px solid #F1F5F9', paddingBottom: '16px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPlaylistBatch(null)}
+                        style={{
+                          background: '#F1F5F9',
+                          border: 'none',
+                          borderRadius: 999,
+                          padding: '8px 16px',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          fontSize: '13px',
+                          fontWeight: 700,
+                          color: '#334155',
+                        }}
+                      >
+                        <ArrowLeft size={15} />
+                        Back to All Playlists
+                      </button>
+                      <div>
+                        <h4 style={{ fontSize: '18px', fontWeight: '800', margin: '0 0 2px', color: '#1E293B' }}>
+                          {selectedPlaylistBatch.name}
+                        </h4>
+                        <span style={{ fontSize: '12.5px', color: '#64748B' }}>
+                          {selectedPlaylistBatch.course_name || 'Course Curriculum'} • {selectedPlaylistBatch.isCustom ? 'Custom Playlist' : 'Batch Cohort'}
                         </span>
-                        <span style={{ background: '#FFFFFF', padding: '4px 10px', borderRadius: 8, border: '1px solid #E2E8F0', fontWeight: 650, color: '#334155' }}>
-                          📚 {playlistLessons.length} Lessons Total
-                        </span>
-                        <span style={{ background: '#FFFFFF', padding: '4px 10px', borderRadius: 8, border: '1px solid #E2E8F0', fontWeight: 650, color: '#334155' }}>
-                          ⏱ {formatSecondsToDisplay(playlistTotalDuration)} Total Duration
-                        </span>
-                        {playlistLessons.length > 0 && (
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      {selectedPlaylistBatch.isCustom && (
+                        <>
                           <button
                             type="button"
-                            className="btn btn-primary"
+                            onClick={() => {
+                              setEditingPlaylist(selectedPlaylistBatch);
+                              setPlaylistFormName(selectedPlaylistBatch.name || '');
+                              setPlaylistFormCourse(selectedPlaylistBatch.course_name || '');
+                              setPlaylistFormDescription(selectedPlaylistBatch.description || '');
+                              setPlaylistFormThumbnail(selectedPlaylistBatch.thumbnail || '');
+                              setPlaylistThumbnailType(selectedPlaylistBatch.thumbnail ? 'url' : 'url');
+                              setPlaylistFormAccess(selectedPlaylistBatch.access_type || 'all');
+                              setPlaylistFormBatchId(selectedPlaylistBatch.batch_id || '');
+                              setShowPlaylistModal(true);
+                            }}
+                            className="btn btn-outline"
+                            style={{ borderRadius: 999, padding: '8px 16px', fontWeight: 700, fontSize: '13px' }}
+                          >
+                            <Pencil size={14} /> Edit Playlist
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePlaylist(selectedPlaylistBatch.id || selectedPlaylistBatch.uid)}
                             style={{
-                              marginLeft: 'auto',
+                              background: '#FEE2E2',
+                              color: '#DC2626',
+                              border: '1px solid #FECACA',
                               borderRadius: 999,
-                              padding: '6px 16px',
-                              fontSize: 12.5,
-                              fontWeight: 750,
-                              display: 'inline-flex',
+                              padding: '8px 16px',
+                              fontWeight: 700,
+                              fontSize: '13px',
+                              cursor: 'pointer',
+                              display: 'flex',
                               alignItems: 'center',
                               gap: 6,
                             }}
-                            onClick={() => setPreviewRecordedClass(playlistLessons[0])}
                           >
-                            <PlayCircle size={14} />
-                            <span>Open Course Player</span>
+                            <Trash2 size={14} /> Delete Playlist
                           </button>
-                        )}
-                      </div>
+                        </>
+                      )}
 
-                      {playlistLessons.length === 0 ? (
-                        <div style={{ padding: '60px 20px', textAlign: 'center', background: '#FFFFFF', borderRadius: 16, border: '1px solid #E2E8F0' }}>
-                          <PlayCircle size={44} color="#94A3B8" style={{ margin: '0 auto 12px', opacity: 0.6 }} />
-                          <h5 style={{ fontSize: '16px', fontWeight: '800', color: '#1E293B', margin: '0 0 6px' }}>No Lessons in this Playlist Yet</h5>
-                          <p style={{ fontSize: '13px', color: '#64748B', maxWidth: 360, margin: '0 auto 16px' }}>
-                            Upload Google Drive video links to populate this playlist with topics and recordings.
-                          </p>
-                          <button
-                            type="button"
-                            className="btn btn-primary"
-                            onClick={() => {
-                              const targetVal = selectedPlaylistBatch.isCustom ? `playlist:${selectedPlaylistBatch.id}` : `batch:${selectedPlaylistBatch.id}`;
-                              setSelectedBatchId(targetVal);
-                              if (selectedPlaylistBatch.course_name) setRecCourseTitle(selectedPlaylistBatch.course_name);
-                              setShowRecordedClassModal(true);
-                            }}
-                            style={{ borderRadius: 999 }}
-                          >
-                            <Plus size={14} /> Upload First Lesson
-                          </button>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => {
+                          const targetVal = selectedPlaylistBatch.isCustom ? `playlist:${selectedPlaylistBatch.id}` : `batch:${selectedPlaylistBatch.id}`;
+                          setSelectedBatchId(targetVal);
+                          if (selectedPlaylistBatch.course_name) setRecCourseTitle(selectedPlaylistBatch.course_name);
+                          setShowRecordedClassModal(true);
+                        }}
+                        style={{ borderRadius: 999, padding: '8px 18px', fontWeight: 700 }}
+                      >
+                        <Plus size={15} /> Add Lesson to this Playlist
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Filter and List for this Playlist */}
+                  {(() => {
+                    const targetId = String(selectedPlaylistBatch.id || selectedPlaylistBatch.uid);
+                    const isCustom = selectedPlaylistBatch.isCustom;
+                    const playlistLessons = (recordedClasses || []).filter(r => {
+                      if (isCustom) {
+                        return String(r.playlist_id) === targetId || String(r.batch_id) === targetId;
+                      }
+                      return String(r.batch_id || r.batchId) === targetId || String(r.playlist_id) === targetId;
+                    });
+
+                    const playlistTotalDuration = playlistLessons.reduce((acc, r) => acc + parseDurationToSeconds(r.duration), 0);
+
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                        <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap', background: '#F8FAFC', padding: '12px 18px', borderRadius: 14, fontSize: '13px' }}>
+                          <span style={{ fontWeight: 700, color: '#1E293B' }}>
+                            Playlist Overview:
+                          </span>
+                          <span style={{ background: '#FFFFFF', padding: '4px 10px', borderRadius: 8, border: '1px solid #E2E8F0', fontWeight: 650, color: '#334155' }}>
+                            📚 {playlistLessons.length} Lessons Total
+                          </span>
+                          <span style={{ background: '#FFFFFF', padding: '4px 10px', borderRadius: 8, border: '1px solid #E2E8F0', fontWeight: 650, color: '#334155' }}>
+                            ⏱ {formatSecondsToDisplay(playlistTotalDuration)} Total Duration
+                          </span>
+                          {playlistLessons.length > 0 && (
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              style={{
+                                marginLeft: 'auto',
+                                borderRadius: 999,
+                                padding: '6px 16px',
+                                fontSize: 12.5,
+                                fontWeight: 750,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                              }}
+                              onClick={() => setPreviewRecordedClass(playlistLessons[0])}
+                            >
+                              <PlayCircle size={14} />
+                              <span>Open Course Player</span>
+                            </button>
+                          )}
                         </div>
-                      ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                          {playlistLessons.map((item, idx) => (
-                            <div key={item.id || idx} style={{ background: '#FFFFFF', border: '1.5px solid #F1F5F9', borderRadius: 14, padding: '16px 20px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
-                              <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start' }}>
-                                <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--primary-light)', color: 'var(--primary-color)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 13, flexShrink: 0 }}>
-                                  {item.sort_order || idx + 1}
-                                </div>
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
-                                    <div>
-                                      <h5 style={{ fontWeight: '800', fontSize: '15px', margin: '0 0 4px', color: '#1E293B' }}>{item.title}</h5>
-                                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: '12px', color: '#64748B' }}>
-                                        <span style={{ fontWeight: 700, color: 'var(--primary-color)', background: 'var(--primary-light)', padding: '2px 8px', borderRadius: 6 }}>
-                                          Topic: {item.module || 'Core Curriculum'}
-                                        </span>
-                                        <span>·</span>
-                                        <span>⏱ Duration: <strong style={{ color: '#334155' }}>{item.duration || '1h 30m'}</strong></span>
-                                        <span>·</span>
-                                        <span>{item.course_title || selectedPlaylistBatch.course_name}</span>
+
+                        {playlistLessons.length === 0 ? (
+                          <div style={{ padding: '60px 20px', textAlign: 'center', background: '#FFFFFF', borderRadius: 16, border: '1px solid #E2E8F0' }}>
+                            <PlayCircle size={44} color="#94A3B8" style={{ margin: '0 auto 12px', opacity: 0.6 }} />
+                            <h5 style={{ fontSize: '16px', fontWeight: '800', color: '#1E293B', margin: '0 0 6px' }}>No Lessons in this Playlist Yet</h5>
+                            <p style={{ fontSize: '13px', color: '#64748B', maxWidth: 360, margin: '0 auto 16px' }}>
+                              Upload Google Drive video links to populate this playlist with topics and recordings.
+                            </p>
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              onClick={() => {
+                                const targetVal = selectedPlaylistBatch.isCustom ? `playlist:${selectedPlaylistBatch.id}` : `batch:${selectedPlaylistBatch.id}`;
+                                setSelectedBatchId(targetVal);
+                                if (selectedPlaylistBatch.course_name) setRecCourseTitle(selectedPlaylistBatch.course_name);
+                                setShowRecordedClassModal(true);
+                              }}
+                              style={{ borderRadius: 999 }}
+                            >
+                              <Plus size={14} /> Upload First Lesson
+                            </button>
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                            {playlistLessons.map((item, idx) => (
+                              <div key={item.id || idx} style={{ background: '#FFFFFF', border: '1.5px solid #F1F5F9', borderRadius: 14, padding: '16px 20px', boxShadow: '0 1px 3px rgba(0,0,0,0.02)' }}>
+                                <div style={{ display: 'flex', gap: '14px', alignItems: 'flex-start' }}>
+                                  <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--primary-light)', color: 'var(--primary-color)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 13, flexShrink: 0 }}>
+                                    {item.sort_order || idx + 1}
+                                  </div>
+                                  <div style={{ flex: 1, minWidth: 0 }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
+                                      <div>
+                                        <h5 style={{ fontWeight: '800', fontSize: '15px', margin: '0 0 4px', color: '#1E293B' }}>{item.title}</h5>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: '12px', color: '#64748B' }}>
+                                          <span style={{ fontWeight: 700, color: 'var(--primary-color)', background: 'var(--primary-light)', padding: '2px 8px', borderRadius: 6 }}>
+                                            Topic: {item.module || 'Core Curriculum'}
+                                          </span>
+                                          <span>·</span>
+                                          <span>⏱ Duration: <strong style={{ color: '#334155' }}>{item.duration || '1h 30m'}</strong></span>
+                                          <span>·</span>
+                                          <span>{item.course_title || selectedPlaylistBatch.course_name}</span>
+                                        </div>
                                       </div>
-                                    </div>
-                                    <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                                      <button 
-                                        type="button"
-                                        className="btn btn-outline" 
-                                        style={{ padding: '5px 14px', fontSize: 12, height: '32px', borderRadius: '20px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: '700', color: 'var(--primary-color)', borderColor: 'var(--primary-color)', backgroundColor: 'var(--primary-light)', gap: 5 }}
-                                        onClick={() => setPreviewRecordedClass(item)}
-                                        title="Preview Video in Portal"
-                                      >
-                                        <PlayCircle size={14} />
-                                        Watch
-                                      </button>
-                                      <button 
-                                        type="button"
-                                        className="btn btn-outline" 
-                                        style={{ padding: '5px 14px', fontSize: 12, height: '32px', borderRadius: '20px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: '600', color: '#1E293B', borderColor: '#CBD5E1', backgroundColor: '#FFFFFF' }}
-                                        onClick={() => {
-                                          setEditingRecordedClass(item);
-                                          setRecTitle(item.title || '');
-                                          setRecModule(item.module || '');
-                                          setRecCourseTitle(item.course_title || '');
-                                          setRecVideoUrl(item.video_url || '');
-                                          setRecThumbnailUrl(item.thumbnail || '');
-                                          setRecLessonDescription(item.description || '');
-                                          setRecNotesUrl(item.notes_url || '');
-                                          setRecAssignment(item.assignment || '');
-                                          setRecVisibility(item.visibility || 'everyone');
-                                          setRecSortOrder(item.sort_order?.toString() || '');
-                                          setSelectedBatchId(item.playlist_id ? `playlist:${item.playlist_id}` : (item.batch_id ? `batch:${item.batch_id}` : ''));
-                                          setRecDuration(item.duration || '1h 30m');
-                                          setVideoSourceType(item.video_source_type || 'link');
-                                          setRecStudyMaterials(item.study_materials || []);
-                                          setShowRecordedClassModal(true);
-                                        }}
-                                      >
-                                        Edit
-                                      </button>
-                                      <button 
-                                        type="button" 
-                                        className="btn btn-danger" 
-                                        style={{ width: '32px', height: '32px', padding: 0, borderRadius: '50%', backgroundColor: '#EF4444', color: 'white', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 'none' }} 
-                                        onClick={() => handleDeleteRecordedClass(item.id || item.uid || item._id)}
-                                        title="Delete Recording"
-                                      >
-                                        <Trash2 size={14} />
-                                      </button>
+                                      <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
+                                        <button
+                                          type="button"
+                                          className="btn btn-outline"
+                                          style={{ padding: '5px 14px', fontSize: 12, height: '32px', borderRadius: '20px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: '700', color: 'var(--primary-color)', borderColor: 'var(--primary-color)', backgroundColor: 'var(--primary-light)', gap: 5 }}
+                                          onClick={() => setPreviewRecordedClass(item)}
+                                          title="Preview Video in Portal"
+                                        >
+                                          <PlayCircle size={14} />
+                                          Watch
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="btn btn-outline"
+                                          style={{ padding: '5px 14px', fontSize: 12, height: '32px', borderRadius: '20px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontWeight: '600', color: '#1E293B', borderColor: '#CBD5E1', backgroundColor: '#FFFFFF' }}
+                                          onClick={() => {
+                                            setEditingRecordedClass(item);
+                                            setRecTitle(item.title || '');
+                                            setRecModule(item.module || '');
+                                            setRecCourseTitle(item.course_title || '');
+                                            setRecVideoUrl(item.video_url || '');
+                                            setRecThumbnailUrl(item.thumbnail || '');
+                                            setRecLessonDescription(item.description || '');
+                                            setRecNotesUrl(item.notes_url || '');
+                                            setRecAssignment(item.assignment || '');
+                                            setRecVisibility(item.visibility || 'everyone');
+                                            setRecSortOrder(item.sort_order?.toString() || '');
+                                            setSelectedBatchId(item.playlist_id ? `playlist:${item.playlist_id}` : (item.batch_id ? `batch:${item.batch_id}` : ''));
+                                            setRecDuration(item.duration || '1h 30m');
+                                            setVideoSourceType(item.video_source_type || 'link');
+                                            setRecStudyMaterials(item.study_materials || []);
+                                            setShowRecordedClassModal(true);
+                                          }}
+                                        >
+                                          Edit
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="btn btn-danger"
+                                          style={{ width: '32px', height: '32px', padding: 0, borderRadius: '50%', backgroundColor: '#EF4444', color: 'white', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', border: 'none' }}
+                                          onClick={() => handleDeleteRecordedClass(item.id || item.uid || item._id)}
+                                          title="Delete Recording"
+                                        >
+                                          <Trash2 size={14} />
+                                        </button>
+                                      </div>
                                     </div>
                                   </div>
                                 </div>
                               </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-              </div>
-            )}
-          </div>
-        )
-      )}
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              )}
+            </div>
+          )
+        )}
 
         {/* ─── TAB 8: ASSIGNMENTS (POWERED BY TRAINER ASSIGNMENTS VIEW) ──────── */}
         {activeTab === 'assignments' && (
@@ -3402,6 +3418,15 @@ const TrainerDashboard = () => {
               )}
             </div>
           </div>
+        )}
+
+        {/* ─── BATCH ASSESSMENTS & QUESTION BUILDER ─────────────────────────── */}
+        {activeTab === 'assessments' && (
+          <BatchAssessmentsManager
+            batches={batches}
+            userRole="trainer"
+            userProfile={userProfile}
+          />
         )}
 
         {/* ─── TAB 11: ACTIVITY SCORES ──────────────────────────────────────── */}
@@ -3510,12 +3535,12 @@ const TrainerDashboard = () => {
                   </div>
                 )}
               </div>
-              
+
               <div style={{ display: 'flex', alignItems: 'center', gap: 20, marginBottom: 24, paddingBottom: 20, borderBottom: '1px solid var(--border-color)' }}>
                 <div style={{ position: 'relative', width: 85, height: 85, borderRadius: '50%', overflow: 'hidden', border: '3px solid var(--primary-color)' }}>
-                  <img 
-                    src={userProfile?.profilePic || userProfile?.profile_pic || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'} 
-                    alt="Trainer Avatar" 
+                  <img
+                    src={userProfile?.profilePic || userProfile?.profile_pic || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}
+                    alt="Trainer Avatar"
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 </div>
@@ -3784,21 +3809,21 @@ const TrainerDashboard = () => {
 
       {/* ─── MODAL 1: BATCH CREATION & EDIT MODAL ──────────────────────────── */}
       {showBatchModal && (
-        <CustomModal 
-          isOpen={showBatchModal} 
-          onClose={() => { setShowBatchModal(false); resetBatchForm(); }} 
+        <CustomModal
+          isOpen={showBatchModal}
+          onClose={() => { setShowBatchModal(false); resetBatchForm(); }}
           title={editingBatch ? `Edit Batch — ${editingBatch.name}` : 'Create New Training Batch'}
         >
           <form onSubmit={handleSaveBatch} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div>
               <label className="form-label">Batch Name / Identifier *</label>
-              <input 
-                type="text" 
-                className="form-input" 
-                value={batchName} 
-                onChange={e => setBatchName(e.target.value)} 
-                placeholder="e.g. Gen AI & Data Science - Alpha" 
-                required 
+              <input
+                type="text"
+                className="form-input"
+                value={batchName}
+                onChange={e => setBatchName(e.target.value)}
+                placeholder="e.g. Gen AI & Data Science - Alpha"
+                required
               />
             </div>
 
@@ -3815,32 +3840,32 @@ const TrainerDashboard = () => {
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
               <div>
                 <label className="form-label">Start Date *</label>
-                <input 
-                  type="date" 
-                  className="form-input" 
-                  value={batchStartDate} 
+                <input
+                  type="date"
+                  className="form-input"
+                  value={batchStartDate}
                   onChange={e => {
                     const d = e.target.value;
                     setBatchStartDate(d);
                     if (d && batchDurationDays) setBatchEndDate(addDaysToDate(d, batchDurationDays));
-                  }} 
-                  required 
+                  }}
+                  required
                 />
               </div>
               <div>
                 <label className="form-label">Duration (Days) *</label>
-                <input 
-                  type="number" 
-                  min="1" 
-                  max="365" 
-                  className="form-input" 
-                  value={batchDurationDays} 
+                <input
+                  type="number"
+                  min="1"
+                  max="365"
+                  className="form-input"
+                  value={batchDurationDays}
                   onChange={e => {
                     const days = Math.max(1, parseInt(e.target.value, 10) || 1);
                     setBatchDurationDays(days);
                     if (batchStartDate) setBatchEndDate(addDaysToDate(batchStartDate, days));
-                  }} 
-                  required 
+                  }}
+                  required
                 />
               </div>
             </div>
@@ -3883,9 +3908,9 @@ const TrainerDashboard = () => {
 
       {/* ─── MODAL 2: STUDENT DETAILS (ADMIN LEVEL PERFECTION WITH REAL PHOTO & PASSWORD) ── */}
       {selectedStudentDetails && (
-        <CustomModal 
-          isOpen={!!selectedStudentDetails} 
-          onClose={() => setSelectedStudentDetails(null)} 
+        <CustomModal
+          isOpen={!!selectedStudentDetails}
+          onClose={() => setSelectedStudentDetails(null)}
           title={`Student Profile Details — ${selectedStudentDetails.name}`}
         >
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 2fr', gap: 24, alignItems: 'start' }}>
@@ -3905,10 +3930,10 @@ const TrainerDashboard = () => {
                 marginBottom: 10
               }}>
                 {(selectedStudentDetails.profile_pic || selectedStudentDetails.profilePhotoUrl) && (selectedStudentDetails.profile_pic || selectedStudentDetails.profilePhotoUrl).trim() !== '' ? (
-                  <img 
-                    src={selectedStudentDetails.profile_pic || selectedStudentDetails.profilePhotoUrl} 
-                    alt={selectedStudentDetails.name} 
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} 
+                  <img
+                    src={selectedStudentDetails.profile_pic || selectedStudentDetails.profilePhotoUrl}
+                    alt={selectedStudentDetails.name}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 ) : (
                   <span style={{ fontSize: 32, fontWeight: 800, color: '#4F46E5' }}>
@@ -3919,10 +3944,10 @@ const TrainerDashboard = () => {
 
               <label className="btn btn-outline btn-xs" style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 12, fontSize: 11, padding: '4px 10px' }}>
                 <Camera size={13} /> {uploadingStudentPhoto ? 'Uploading...' : 'Change Photo'}
-                <input 
-                  type="file" 
-                  accept="image/*" 
-                  style={{ display: 'none' }} 
+                <input
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
                   onChange={(e) => handleUploadStudentPhoto(selectedStudentDetails.id, e.target.files[0])}
                   disabled={uploadingStudentPhoto}
                 />
@@ -3969,20 +3994,20 @@ const TrainerDashboard = () => {
                   <span style={{ color: '#64748B' }}>Password:</span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <code style={{ fontWeight: 800, color: '#4F46E5', fontSize: 13 }}>
-                      {showStudentPassword 
-                        ? (selectedStudentDetails.password || selectedStudentDetails.tempPassword || selectedStudentDetails.initialPassword || selectedStudentDetails.rawPassword || 'Student@123') 
+                      {showStudentPassword
+                        ? (selectedStudentDetails.password || selectedStudentDetails.tempPassword || selectedStudentDetails.initialPassword || selectedStudentDetails.rawPassword || 'Student@123')
                         : '••••••••••••'}
                     </code>
-                    <button 
-                      type="button" 
-                      onClick={() => setShowStudentPassword(!showStudentPassword)} 
+                    <button
+                      type="button"
+                      onClick={() => setShowStudentPassword(!showStudentPassword)}
                       style={{ border: 'none', background: 'none', cursor: 'pointer', color: '#64748B', display: 'flex', alignItems: 'center' }}
                       title={showStudentPassword ? 'Hide Password' : 'Show Password'}
                     >
                       {showStudentPassword ? <EyeOff size={14} /> : <Eye size={14} />}
                     </button>
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       onClick={() => {
                         const pwd = selectedStudentDetails.password || selectedStudentDetails.tempPassword || selectedStudentDetails.initialPassword || selectedStudentDetails.rawPassword || 'Student@123';
                         navigator.clipboard.writeText(pwd);
@@ -4031,8 +4056,8 @@ const TrainerDashboard = () => {
 
               {/* Action Buttons */}
               <div style={{ display: 'flex', gap: 10, borderTop: '1px solid var(--border-color)', paddingTop: 14 }}>
-                <button 
-                  className="btn btn-primary btn-sm" 
+                <button
+                  className="btn btn-primary btn-sm"
                   onClick={() => {
                     const s = selectedStudentDetails;
                     setSelectedStudentDetails(null);
@@ -4042,8 +4067,8 @@ const TrainerDashboard = () => {
                 >
                   <Pencil size={13} /> Edit Student Details
                 </button>
-                <button 
-                  className="btn btn-outline btn-sm" 
+                <button
+                  className="btn btn-outline btn-sm"
                   onClick={() => {
                     const s = selectedStudentDetails;
                     setSelectedStudentDetails(null);
@@ -4054,9 +4079,9 @@ const TrainerDashboard = () => {
                   <Award size={13} /> Award Points
                 </button>
                 {selectedStudentDetails.email && (
-                  <a 
-                    href={`mailto:${selectedStudentDetails.email}`} 
-                    className="btn btn-outline btn-sm" 
+                  <a
+                    href={`mailto:${selectedStudentDetails.email}`}
+                    className="btn btn-outline btn-sm"
                     style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: 6 }}
                   >
                     <Mail size={13} /> Send Email
@@ -4070,9 +4095,9 @@ const TrainerDashboard = () => {
 
       {/* ─── MODAL 3: EDIT STUDENT INFO & PHOTO (NO STUDENT CREATION) ──────── */}
       {editingStudent && (
-        <CustomModal 
-          isOpen={!!editingStudent} 
-          onClose={() => setEditingStudent(null)} 
+        <CustomModal
+          isOpen={!!editingStudent}
+          onClose={() => setEditingStudent(null)}
           title={`Edit Student Account — ${editingStudent.name}`}
         >
           <form onSubmit={handleSaveStudentEdit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -4155,9 +4180,9 @@ const TrainerDashboard = () => {
 
       {/* ─── MODAL 4: AWARD ACTIVITY POINTS ────────────────────────────────── */}
       {awardPointsStudent && (
-        <CustomModal 
-          isOpen={!!awardPointsStudent} 
-          onClose={() => setAwardPointsStudent(null)} 
+        <CustomModal
+          isOpen={!!awardPointsStudent}
+          onClose={() => setAwardPointsStudent(null)}
           title={`Award Points — ${awardPointsStudent.name}`}
         >
           <form onSubmit={handleAwardActivityPoints} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -4165,36 +4190,36 @@ const TrainerDashboard = () => {
               <label className="form-label">Points to Award</label>
               <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
                 {[5, 10, 15, 20, 25].map(pts => (
-                  <button 
-                    key={pts} 
-                    type="button" 
-                    className={`btn btn-sm ${pointsToAward === pts ? 'btn-primary' : 'btn-outline'}`} 
+                  <button
+                    key={pts}
+                    type="button"
+                    className={`btn btn-sm ${pointsToAward === pts ? 'btn-primary' : 'btn-outline'}`}
                     onClick={() => setPointsToAward(pts)}
                   >
                     +{pts} pts
                   </button>
                 ))}
               </div>
-              <input 
-                type="number" 
-                min="1" 
-                max="100" 
-                className="form-input" 
-                value={pointsToAward} 
-                onChange={e => setPointsToAward(parseInt(e.target.value, 10) || 1)} 
-                required 
+              <input
+                type="number"
+                min="1"
+                max="100"
+                className="form-input"
+                value={pointsToAward}
+                onChange={e => setPointsToAward(parseInt(e.target.value, 10) || 1)}
+                required
               />
             </div>
 
             <div>
               <label className="form-label">Reason / Commendation</label>
-              <input 
-                type="text" 
-                className="form-input" 
-                value={awardReason} 
-                onChange={e => setAwardReason(e.target.value)} 
-                placeholder="e.g. Completed milestone project with top score" 
-                required 
+              <input
+                type="text"
+                className="form-input"
+                value={awardReason}
+                onChange={e => setAwardReason(e.target.value)}
+                placeholder="e.g. Completed milestone project with top score"
+                required
               />
             </div>
 
@@ -4267,8 +4292,8 @@ const TrainerDashboard = () => {
               <h3 className="modal-title">
                 {editingPlaylist ? 'Edit Custom Playlist' : 'Create Custom Playlist'}
               </h3>
-              <button 
-                className="modal-close-red" 
+              <button
+                className="modal-close-red"
                 onClick={() => {
                   setShowPlaylistModal(false);
                   setEditingPlaylist(null);
@@ -4277,7 +4302,7 @@ const TrainerDashboard = () => {
                   setPlaylistFormDescription('');
                   setPlaylistFormAccess('all');
                   setPlaylistFormBatchId('');
-                }} 
+                }}
                 aria-label="Close modal"
               >
                 <X size={18} />
@@ -4410,17 +4435,17 @@ const TrainerDashboard = () => {
                         + New Playlist
                       </button>
                     </div>
-                    <select 
-                      id="recBatchSelect" 
-                      className="form-select" 
-                      value={selectedBatchId} 
+                    <select
+                      id="recBatchSelect"
+                      className="form-select"
+                      value={selectedBatchId}
                       onChange={(e) => {
                         const val = e.target.value;
                         setSelectedBatchId(val);
                         const plId = val.replace('playlist:', '');
                         const plObj = customPlaylists.find(p => p.id === plId || p.uid === plId);
                         if (plObj && plObj.course_name) setRecCourseTitle(plObj.course_name);
-                      }} 
+                      }}
                       required
                     >
                       <option value="">-- Choose Target Playlist --</option>
@@ -4463,11 +4488,11 @@ const TrainerDashboard = () => {
 
                     {videoSourceType === 'link' ? (
                       <div>
-                        <input 
-                          id="recVideoUrl" 
-                          type="url" 
-                          className="form-input" 
-                          value={recVideoUrl} 
+                        <input
+                          id="recVideoUrl"
+                          type="url"
+                          className="form-input"
+                          value={recVideoUrl}
                           onChange={(e) => {
                             const val = e.target.value;
                             setRecVideoUrl(val);
@@ -4477,8 +4502,8 @@ const TrainerDashboard = () => {
                                 setRecThumbnailUrl(autoThumb);
                               }
                             }
-                          }} 
-                          placeholder="Paste YouTube Link (Public/Unlisted) or Google Drive Link or MP4 URL" 
+                          }}
+                          placeholder="Paste YouTube Link (Public/Unlisted) or Google Drive Link or MP4 URL"
                           required
                         />
                         {/* Dynamic Verification Banners */}
@@ -4550,10 +4575,10 @@ const TrainerDashboard = () => {
                       </div>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                        <input 
-                          type="file" 
-                          accept="video/*" 
-                          className="form-input" 
+                        <input
+                          type="file"
+                          accept="video/*"
+                          className="form-input"
                           onChange={async (e) => {
                             const file = e.target.files[0];
                             if (!file) return;
@@ -4568,7 +4593,7 @@ const TrainerDashboard = () => {
                             } finally {
                               setUploadingVideo(false);
                             }
-                          }} 
+                          }}
                         />
                         {uploadingVideo && <span style={{ fontSize: 12, color: 'var(--primary-color)' }}>Uploading video file... Please wait.</span>}
                         {recVideoUrl && !uploadingVideo && (
@@ -4591,13 +4616,13 @@ const TrainerDashboard = () => {
                   {/* Direct Lecture Notes / Document Link */}
                   <div className="form-group grid-col-span-2">
                     <label className="form-label" htmlFor="recNotesUrl">Lecture Notes / Document Link (PDF, Drive, Notion, GitHub)</label>
-                    <input 
-                      id="recNotesUrl" 
-                      type="url" 
-                      className="form-input" 
-                      value={recNotesUrl} 
-                      onChange={(e) => setRecNotesUrl(e.target.value)} 
-                      placeholder="https://drive.google.com/... or https://..." 
+                    <input
+                      id="recNotesUrl"
+                      type="url"
+                      className="form-input"
+                      value={recNotesUrl}
+                      onChange={(e) => setRecNotesUrl(e.target.value)}
+                      placeholder="https://drive.google.com/... or https://..."
                     />
                     <span style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
                       Direct notes link displayed prominently in the student video player for one-click opening.
@@ -4623,8 +4648,8 @@ const TrainerDashboard = () => {
                                 {mat.name}
                               </span>
                             </div>
-                            <button 
-                              type="button" 
+                            <button
+                              type="button"
                               style={{ background: 'none', border: 'none', color: 'var(--danger-color)', cursor: 'pointer', fontSize: 11, fontWeight: 700 }}
                               onClick={() => setRecStudyMaterials(prev => prev.filter((_, i) => i !== index))}
                             >
@@ -4636,10 +4661,10 @@ const TrainerDashboard = () => {
                     )}
 
                     <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 8 }}>
-                      <input 
-                        type="file" 
-                        id="recMaterialFileTrainer" 
-                        style={{ display: 'none' }} 
+                      <input
+                        type="file"
+                        id="recMaterialFileTrainer"
+                        style={{ display: 'none' }}
                         onChange={async (e) => {
                           const file = e.target.files[0];
                           if (!file) return;
@@ -4661,11 +4686,11 @@ const TrainerDashboard = () => {
                             showToast('Material upload failed: ' + err.message);
                           }
                           e.target.value = '';
-                        }} 
+                        }}
                       />
-                      <button 
-                        type="button" 
-                        className="btn btn-outline" 
+                      <button
+                        type="button"
+                        className="btn btn-outline"
                         style={{ fontSize: 12, padding: '6px 14px', borderRadius: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                         onClick={() => document.getElementById('recMaterialFileTrainer').click()}
                       >

@@ -520,8 +520,8 @@ export default function CouponsManager() {
                       }}
                     >
                       <option value="all">All Plans (Weekly & Annual)</option>
-                      <option value="weekly">Weekly Sprint Only (₹113)</option>
-                      <option value="annual">Annual Internship Only (₹11,499)</option>
+                      <option value="weekly">Monthly Portal Access Only (₹499)</option>
+                      <option value="annual">Annual Internship Only (₹9,999)</option>
                     </select>
                   </div>
                 </div>
@@ -950,7 +950,7 @@ export default function CouponsManager() {
                       </td>
 
                       <td style={{ padding: '14px 16px' }}>
-                        <div style={{ fontWeight: 700, color: '#334155' }}>{r.planName || (r.planId === 'weekly' ? 'Weekly Sprint' : '1-Year Internship')}</div>
+                        <div style={{ fontWeight: 700, color: '#334155' }}>{r.planName || (r.planId === 'annual' ? '1-Year Internship' : 'Monthly Portal Access')}</div>
                         <div style={{ color: '#0F172A', fontWeight: 800, fontSize: 14, marginTop: 2 }}>
                           Paid ₹{Number(r.paidAmount || 0).toLocaleString('en-IN')}
                         </div>
@@ -1068,7 +1068,7 @@ export default function CouponsManager() {
                         {p.studentPhone && <div style={{ color: '#94A3B8', fontSize: 11.5 }}>📱 {p.studentPhone}</div>}
                         <div style={{ marginTop: 4 }}>
                           <span style={{ background: '#F1F5F9', color: '#475569', padding: '2px 6px', borderRadius: 4, fontSize: 11, fontWeight: 600 }}>
-                            {p.planName || (p.planId === 'weekly' ? 'Weekly Sprint' : '1-Year Internship')}
+                            {p.planName || (p.planId === 'annual' ? '1-Year Internship' : 'Monthly Portal Access')}
                           </span>
                         </div>
                       </td>

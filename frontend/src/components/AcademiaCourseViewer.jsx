@@ -3,7 +3,7 @@ import {
   Play, Pause, CheckCircle2, Check, Clock, ArrowLeft, ArrowRight,
   Download, Upload, Plus, Trash2, Bookmark, Star, FileText,
   Folder, Share2, Shield, ExternalLink, Sparkles, RotateCcw,
-  Heart, Paperclip, X, AlertCircle, FileCode, Presentation, Video, Search
+  Heart, Paperclip, X, AlertCircle, FileCode, Presentation, Video, Search, Lock
 } from 'lucide-react';
 import SecureVideoPlayer from './SecureVideoPlayer';
 import {
@@ -58,16 +58,17 @@ const AcademiaCourseViewer = ({
     });
   }, [playlist]);
 
-  // Determine initial lesson to play:
+  // Determine initial lesson to play (prefer unlocked lessons):
   const initialData = useMemo(() => {
     if (initialLessonId && lessons.length > 0) {
       const match = lessons.find(l => String(l.id || l.uid) === String(initialLessonId));
-      if (match) return match;
+      if (match && !match.isLocked) return match;
     }
-    return lessons[0] || null;
+    return lessons.find(l => !l.isLocked) || lessons[0] || null;
   }, [initialLessonId, lessons]);
 
   const [activeLesson, setActiveLesson] = useState(initialData || lessons[0] || null);
+  const [lockedLessonNotice, setLockedLessonNotice] = useState('');
   const [sidebarTab, setSidebarTab] = useState('videos'); // 'videos' | 'resources'
   const [isFavourite, setIsFavourite] = useState(false);
 
@@ -116,8 +117,9 @@ const AcademiaCourseViewer = ({
       pMats.forEach(addMat);
     }
 
-    // 2. From lessons
+    // 2. From lessons (skip locked preview lessons)
     (lessons || []).forEach(l => {
+      if (l.isLocked) return;
       const noteUrl = l.notes_url || l.notesUrl;
       if (noteUrl) {
         addMat({
@@ -187,8 +189,13 @@ const AcademiaCourseViewer = ({
     setActiveProgress(p);
   }, [activeLesson, studentId]);
 
-  // Switch active lesson
+  // Switch active lesson (block locked videos for free portal users)
   const handleSelectLesson = (lesson) => {
+    if (lesson?.isLocked) {
+      setLockedLessonNotice(`"${lesson.title}" is locked on Free Portal Access. Only the first 2 videos of each course are unlocked in the free plan.`);
+      return;
+    }
+    setLockedLessonNotice('');
     setActiveLesson(lesson);
   };
 
@@ -509,7 +516,7 @@ const AcademiaCourseViewer = ({
             aspectRatio: '16/9',
             border: '1px solid rgba(226, 232, 240, 0.8)',
           }}>
-            {activeLesson ? (
+            {activeLesson && !activeLesson.isLocked ? (
               <SecureVideoPlayer
                 key={activeLesson.id || activeLesson.uid}
                 videoUrl={activeLesson.video_url || activeLesson.url || ''}
@@ -523,6 +530,27 @@ const AcademiaCourseViewer = ({
                 autoPlay={true}
                 height="100%"
               />
+            ) : activeLesson?.isLocked ? (
+              <div style={{
+                height: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexDirection: 'column',
+                gap: 12,
+                color: '#E2E8F0',
+                padding: 24,
+                textAlign: 'center',
+                background: 'linear-gradient(135deg, #0F172A 0%, #1E293B 100%)'
+              }}>
+                <div style={{ width: 56, height: 56, borderRadius: '50%', background: 'rgba(245, 158, 11, 0.15)', border: '1px solid rgba(245, 158, 11, 0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#FBBF24' }}>
+                  <Lock size={26} />
+                </div>
+                <p style={{ margin: 0, fontSize: 17, fontWeight: 800 }}>Free Access Preview Limit Reached</p>
+                <p style={{ margin: 0, fontSize: 13, color: '#94A3B8', maxWidth: 420, lineHeight: 1.5 }}>
+                  Free Portal Access unlocks the first 2 recorded videos of Python, Machine Learning, and SQL. Contact your Levlox administrator to unlock all remaining classes.
+                </p>
+              </div>
             ) : (
               <div style={{
                 height: '100%',
@@ -961,6 +989,26 @@ const AcademiaCourseViewer = ({
                 </div>
               </div>
 
+              {/* Locked Lesson Notice */}
+              {lockedLessonNotice && (
+                <div style={{
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: '#FFFBEB',
+                  border: '1px solid #FDE68A',
+                  color: '#92400E',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 8,
+                  lineHeight: 1.45
+                }}>
+                  <Lock size={15} color="#D97706" style={{ flexShrink: 0, marginTop: 1 }} />
+                  <span>{lockedLessonNotice}</span>
+                </div>
+              )}
+
               {/* Lesson Items */}
               {filteredLessons.length === 0 ? (
                 <div style={{ padding: '36px 16px', textAlign: 'center', color: '#94A3B8' }}>
@@ -970,9 +1018,10 @@ const AcademiaCourseViewer = ({
               ) : (
                 filteredLessons.map((lesson, idx) => {
                   const lessonKey = lesson.id || lesson.uid;
-                  const isActive = String(activeLesson?.id || activeLesson?.uid) === String(lessonKey);
+                  const isLocked = Boolean(lesson.isLocked);
+                  const isActive = !isLocked && String(activeLesson?.id || activeLesson?.uid) === String(lessonKey);
                   const p = getLessonWatchProgress(studentId, lessonKey);
-                  const isLessonCompleted = p.completed || lesson.isCompleted;
+                  const isLessonCompleted = !isLocked && (p.completed || lesson.isCompleted);
                   const progressPct = p?.percentage || 0;
 
                   return (
@@ -982,11 +1031,12 @@ const AcademiaCourseViewer = ({
                       style={{
                         padding: '11px 13px',
                         borderRadius: 14,
-                        cursor: 'pointer',
+                        cursor: isLocked ? 'not-allowed' : 'pointer',
+                        opacity: isLocked ? 0.65 : 1,
                         transition: 'all 0.18s ease',
                         background: isActive
                           ? 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)'
-                          : '#FFFFFF',
+                          : isLocked ? '#F8FAFC' : '#FFFFFF',
                         border: isActive ? '1px solid transparent' : '1px solid #F1F5F9',
                         boxShadow: isActive ? '0 4px 14px rgba(37, 99, 235, 0.25)' : 'none',
                         display: 'flex',
@@ -994,25 +1044,27 @@ const AcademiaCourseViewer = ({
                         gap: 12,
                       }}
                       onMouseEnter={(e) => {
-                        if (!isActive) e.currentTarget.style.background = '#F8FAFC';
+                        if (!isActive && !isLocked) e.currentTarget.style.background = '#F8FAFC';
                       }}
                       onMouseLeave={(e) => {
-                        if (!isActive) e.currentTarget.style.background = '#FFFFFF';
+                        if (!isActive && !isLocked) e.currentTarget.style.background = '#FFFFFF';
                       }}
                     >
-                      {/* Play / Status Icon Box */}
+                      {/* Play / Status / Lock Icon Box */}
                       <div style={{
                         width: 34,
                         height: 34,
                         borderRadius: 10,
-                        background: isActive ? 'rgba(255, 255, 255, 0.2)' : isLessonCompleted ? '#ECFDF5' : '#EFF6FF',
-                        color: isActive ? '#FFFFFF' : isLessonCompleted ? '#059669' : '#2563EB',
+                        background: isLocked ? '#FEF3C7' : isActive ? 'rgba(255, 255, 255, 0.2)' : isLessonCompleted ? '#ECFDF5' : '#EFF6FF',
+                        color: isLocked ? '#D97706' : isActive ? '#FFFFFF' : isLessonCompleted ? '#059669' : '#2563EB',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
                         flexShrink: 0,
                       }}>
-                        {isLessonCompleted ? (
+                        {isLocked ? (
+                          <Lock size={15} />
+                        ) : isLessonCompleted ? (
                           <Check size={16} strokeWidth={3} />
                         ) : (
                           <Play size={13} fill={isActive ? '#FFFFFF' : '#2563EB'} style={{ marginLeft: 2 }} />
@@ -1024,7 +1076,7 @@ const AcademiaCourseViewer = ({
                         <div style={{
                           fontSize: 13,
                           fontWeight: isActive ? 750 : 650,
-                          color: isActive ? '#FFFFFF' : '#1E293B',
+                          color: isLocked ? '#64748B' : isActive ? '#FFFFFF' : '#1E293B',
                           whiteSpace: 'nowrap',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
@@ -1043,14 +1095,35 @@ const AcademiaCourseViewer = ({
                         }}>
                           <span>{lesson.duration || '45m'}</span>
                           <span>•</span>
-                          <span style={{ color: isActive ? '#FFFFFF' : isLessonCompleted ? '#059669' : '#2563EB', fontWeight: 700 }}>
-                            {isLessonCompleted ? '100% Watched' : `${progressPct}% active`}
-                          </span>
+                          {isLocked ? (
+                            <span style={{ color: '#D97706', fontWeight: 700 }}>Locked (Full Access Only)</span>
+                          ) : (
+                            <span style={{ color: isActive ? '#FFFFFF' : isLessonCompleted ? '#059669' : '#2563EB', fontWeight: 700 }}>
+                              {isLessonCompleted ? '100% Watched' : `${progressPct}% active`}
+                            </span>
+                          )}
                         </div>
                       </div>
 
-                      {/* ── THE EXPLICIT VIDEO COMPLETED TAG ── */}
-                      {isLessonCompleted && (
+                      {/* ── LOCKED OR COMPLETED TAG ── */}
+                      {isLocked ? (
+                        <div style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '3px 8px',
+                          borderRadius: 999,
+                          fontSize: 10.5,
+                          fontWeight: 800,
+                          background: '#FEF3C7',
+                          color: '#B45309',
+                          border: '1px solid #FDE68A',
+                          flexShrink: 0,
+                        }}>
+                          <Lock size={10} />
+                          <span>Locked</span>
+                        </div>
+                      ) : isLessonCompleted && (
                         <div style={{
                           display: 'inline-flex',
                           alignItems: 'center',

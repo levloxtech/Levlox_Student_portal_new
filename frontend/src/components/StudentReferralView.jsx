@@ -98,7 +98,7 @@ export default function StudentReferralView({ currentUser, userProfile }) {
   const referralCode = profile?.referralCode || 'REF-LEVLOX';
   const shareUrl = `${window.location.origin}/academy?ref=${referralCode}`;
   const whatsappText = encodeURIComponent(
-    `🚀 Hey! Join me on Levlox Academy and get an instant 15% discount on the Weekly Sprint (₹113) or 1-Year Machine Learning Internship (₹11,499)!\n\nUse my Referral Code: ${referralCode}\n\nEnrol here: ${shareUrl}`
+    `🚀 Hey! Join me on Levlox Academy and get an instant 15% discount on Monthly Portal Access (₹499) or 1-Year Machine Learning Internship (₹9,999)!\n\nUse my Referral Code: ${referralCode}\n\nEnrol here: ${shareUrl}`
   );
 
   const handleCopyCode = () => {
@@ -155,7 +155,7 @@ export default function StudentReferralView({ currentUser, userProfile }) {
             Earn 15% Money Cashback on Every Referral!
           </h1>
           <p style={{ margin: 0, color: '#CBD5E1', fontSize: 14.5, lineHeight: 1.6 }}>
-            Share your unique referral code with friends, classmates, and peers. When they enrol in any program (Weekly Sprint or 1-Year Internship),{' '}
+            Share your unique referral code with friends, classmates, and peers. When they enrol in any program (Monthly Portal Access or 1-Year Internship),{' '}
             <strong style={{ color: '#FDE047' }}>you receive 15% cashback transferred directly to your UPI ID within 2 days</strong>, and they get an instant 15% discount!
           </p>
         </div>

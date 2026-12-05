@@ -6,7 +6,7 @@ import {
   ChevronDown, ChevronUp, ArrowRight, Star, Gift, Tag,
   Clock, Users, FileText, Briefcase, HelpCircle,
   ExternalLink, Layers, Check, Zap, PlayCircle, Lock, User, Play, Film, X, Maximize2, Laptop,
-  ChevronLeft, ChevronRight, Mail, ShieldCheck, AlertCircle, CheckCircle2, RefreshCw, ArrowDown
+  ChevronLeft, ChevronRight, Mail, ShieldCheck, AlertCircle, CheckCircle2, RefreshCw, ArrowDown, Loader2
 } from 'lucide-react';
 import leveloxLogo from '../assets/levelox-icon-transparent.png';
 import studentPortalImg from '../assets/student-portal-interface.png';
@@ -784,8 +784,8 @@ export default function AcademyShowcase() {
       }
 
       // Automatically launch checkout with preserved plan and simulation flag
-      const target = pendingCheckout || { isSimulated: false, targetPlan: selectedPlan };
-      initiateCheckoutWithLead(currentEffectiveLead, target.isSimulated, target.targetPlan);
+      const target = pendingCheckout || { isSimulated: false, targetPlan: 'monthly' };
+      initiateFreeEnrollmentWithLead(currentEffectiveLead);
     } catch (err) {
       setOtpError(err.message);
       setOtpSuccessMsg('');
@@ -794,61 +794,69 @@ export default function AcademyShowcase() {
     }
   };
 
-  // Trigger Checkout
-  const handleCheckout = async (isSimulated = false, planOverride) => {
-    const targetPlan = planOverride || selectedPlan;
-    if (planOverride && planOverride !== selectedPlan) {
-      handleSelectPlan(planOverride);
-    }
+  // Direct Free Monthly Enrollment with verified Lead
+  const initiateFreeEnrollmentWithLead = async (currentLead) => {
+    setPaymentLoading(true);
+    try {
+      const res = await fetch('/api/membership/enroll-free', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: currentLead.name,
+          email: currentLead.email,
+          phone: currentLead.phone,
+          password: currentLead.password,
+          userType: currentLead.userType || 'student',
+          planId: 'monthly'
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to activate free portal access');
 
-    // FIRST-TIME MEMBER SPRINT-FIRST POLICY:
-    // If attempting to purchase the 1-Year Machine Learning Engineer Internship,
-    // verify that user has previous weekly enrollment or completed Week 1!
-    if (targetPlan === 'annual') {
-      const params = new URLSearchParams(window.location.search);
-      const isParamQualified = params.get('qualified') === 'true';
-      const hasWeeklyHistory = Boolean(
-        isParamQualified ||
-        currentUser?.hasPassedInternshipExam ||
-        currentUser?.membership?.planId ||
-        currentUser?.role === 'student' ||
-        lead?.hasPassedInternshipExam ||
-        lead?.isRenewal ||
-        lead?.hasWeeklyAccess
-      );
-      if (!hasWeeklyHistory) {
-        setShowWeeklyGateModal(true);
-        return;
-      }
+      setPaymentSuccessData({
+        ...data,
+        planName: data.planName || 'Monthly Portal Access',
+        isFreeEnrollment: true
+      });
+    } catch (err) {
+      alert(err.message || 'Enrollment failed. Please try again.');
+    } finally {
+      setPaymentLoading(false);
     }
+  };
+
+  // Trigger Checkout / Free Enrollment
+  const handleCheckout = async (isSimulated = false, planOverride) => {
+    const targetPlan = planOverride || 'monthly';
 
     // Registration Check: If visitor has not provided their details, open registration modal
     const currentLead = lead || (currentUser ? {
       name: currentUser.name || currentUser.displayName,
       email: currentUser.email,
-      phone: currentUser.phone || ''
+      phone: currentUser.phone || '',
+      password: ''
     } : null);
 
-    if (!currentLead || !currentLead.email || !currentLead.name || !currentLead.phone) {
-      setPendingCheckout({ isSimulated, targetPlan });
+    if (!currentLead || !currentLead.email || !currentLead.name || !currentLead.phone || !currentLead.password) {
+      setPendingCheckout({ isSimulated, targetPlan: 'monthly' });
       setShowLeadModal(true);
       return;
     }
 
     // Email OTP Authorization Gate
     if (!isEmailOtpVerified) {
-      setPendingCheckout({ isSimulated, targetPlan });
+      setPendingCheckout({ isSimulated, targetPlan: 'monthly' });
       setOtpEmailInput(currentLead.email);
       setOtpCodeInput('');
       setOtpError('');
       setOtpSuccessMsg('');
       setShowOtpModal(true);
-      await sendPaymentOtp(currentLead.email, currentLead.name, targetPlan);
+      await sendPaymentOtp(currentLead.email, currentLead.name, 'monthly');
       return;
     }
 
-    // Once email is OTP-verified, proceed to Checkout
-    initiateCheckoutWithLead(currentLead, isSimulated, targetPlan);
+    // Once email is OTP-verified, proceed to Direct Free Enrollment
+    initiateFreeEnrollmentWithLead(currentLead);
   };
 
   // Initiate Razorpay order or simulated test payment
@@ -1157,7 +1165,7 @@ export default function AcademyShowcase() {
             ) : (
               <button
                 type="button"
-                onClick={() => handleEnrollClick(null)}
+                onClick={() => handleCheckout(false, 'monthly')}
                 className="academy-login-btn"
                 style={{
                   fontSize: 12.5, fontWeight: 700, color: '#4568F5',
@@ -3228,860 +3236,115 @@ export default function AcademyShowcase() {
           </h2>
         </div>
 
-        {/* Plan Cards Toggle Grid */}
+        {/* Free Monthly Portal Access Enrollment Card */}
         <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
-          gap: 24,
-          marginBottom: 36,
-          alignItems: 'stretch'
+          maxWidth: 720,
+          margin: '0 auto 36px',
+          background: '#FFFFFF',
+          border: '2px solid #2563EB',
+          borderRadius: 24,
+          padding: '36px 32px',
+          position: 'relative',
+          boxShadow: '0 20px 50px rgba(37, 99, 235, 0.12)'
         }}>
+          {/* Top Tag */}
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
+            color: '#FFFFFF',
+            fontSize: 12,
+            fontWeight: 800,
+            padding: '5px 14px',
+            borderRadius: 20,
+            marginBottom: 16,
+            textTransform: 'uppercase',
+            letterSpacing: '0.5px'
+          }}>
+            <Sparkles size={14} color="#FFF" /> 100% Free Portal Access &bull; Monthly Plan
+          </div>
 
-          {/* Weekly Learning Cycle Plan */}
-          <div
-            onClick={() => handleSelectPlan('weekly')}
-            style={{
-              background: '#FFFFFF',
-              border: selectedPlan === 'weekly' ? '2.5px solid #2563EB' : '1px solid #E2E8F0',
-              borderRadius: 18, padding: '24px 22px', cursor: 'pointer',
-              position: 'relative', transition: 'all 0.2s ease',
-              display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
-              boxShadow: selectedPlan === 'weekly' ? '0 12px 35px rgba(37, 99, 235, 0.15)' : '0 2px 8px rgba(16, 27, 51, 0.04)'
-            }}
-          >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 16, marginBottom: 16 }}>
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: 20, color: '#0F172A', fontWeight: 800 }}>Weekly Learning Cycle</h3>
-                  <div style={{ fontSize: 12, color: '#2563EB', fontWeight: 700, marginTop: 3 }}>
-                    Sprint-based access &bull; Automatic lock after 7 days
-                  </div>
-                </div>
-                <div style={{
-                  width: 20, height: 20, borderRadius: '50%',
-                  border: selectedPlan === 'weekly' ? '6px solid #2563EB' : '2px solid #CBD5E1',
-                  background: '#FFF'
-                }} />
-              </div>
-
-              <div style={{ marginBottom: 16 }}>
-                <span style={{ fontSize: 14, color: '#94A3B8', textDecoration: 'line-through', marginRight: 8 }}>₹749</span>
-                <span style={{ fontSize: 32, fontWeight: 800, color: '#0F172A' }}>₹{weeklyPayable.toLocaleString('en-IN')}</span>
-                <span style={{ fontSize: 13, color: '#64748B' }}> / Week 1 access</span>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#059669', background: '#D1FAE5', padding: '2px 8px', borderRadius: 4, marginLeft: 8 }}>
-                  FIRST WEEK SPECIAL
-                </span>
-              </div>
-
-              {/* Core Features List */}
-              <ul style={{ margin: '0 0 16px', padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 9, fontSize: 13 }}>
-                {[
-                  '7 Days Unlocked Portal Access',
-                  'Python & Advance Python Modules',
-                  'Machine Learning & SQL Foundations',
-                  'Recorded Video Streaming in HD',
-                  '5+ Industry-Level & Portfolio Projects',
-                  'Weekly Learning Sprint & Assessments'
-                ].map((f, i) => (
-                  <li key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#334155' }}>
-                    <Check size={16} color="#10B981" /> {f}
-                  </li>
-                ))}
-              </ul>
-
-              {/* Official Pricing & Savings Breakdown */}
-              <div style={{
-                background: '#F8FAFC',
-                borderRadius: 14,
-                padding: '16px 18px',
-                border: '1px solid #E2E8F0',
-                marginTop: 14
-              }}>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  paddingBottom: 10,
-                  borderBottom: '1px solid #E2E8F0',
-                  marginBottom: 10
-                }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                    Weekly Cycle Breakdown
-                  </span>
-                  <span style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: '#16A34A',
-                    background: '#DCFCE7',
-                    padding: '2px 8px',
-                    borderRadius: 12
-                  }}>
-                    Week 1 Access: ₹113
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#64748B' }}>
-                    <span>Standard Weekly Fee</span>
-                    <span style={{ textDecoration: 'line-through' }}>₹749</span>
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#0F172A', fontWeight: 600 }}>
-                    <span>Week 1 Promotional Price</span>
-                    <span>₹113</span>
-                  </div>
-
-                  {/* Dynamic Workshop Coupon Line */}
-                  {isWeeklyCouponApplied ? (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#059669', fontWeight: 700 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <Gift size={13} /> Workshop Coupon ({appliedCoupon})
-                      </span>
-                      <span>- ₹{weeklyCouponDiscount.toLocaleString('en-IN')}</span>
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#94A3B8', fontSize: 12 }}>
-                      <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <Gift size={13} /> Workshop Coupon
-                      </span>
-                      <span>₹0 <span style={{ fontSize: 11 }}>(Enter code below)</span></span>
-                    </div>
-                  )}
-
-                  <div style={{
-                    borderTop: '1.5px dashed #CBD5E1',
-                    paddingTop: 10,
-                    marginTop: 4,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center'
-                  }}>
-                    <div>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>
-                        Net Payable (Week 1)
-                      </div>
-                      <div style={{ fontSize: 11, color: '#2563EB', fontWeight: 600 }}>
-                        7 Days Unlocked Access
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <span style={{
-                        fontSize: 22,
-                        fontWeight: 800,
-                        color: '#0F172A',
-                        background: isWeeklyCouponApplied ? '#DCFCE7' : '#FEF08A',
-                        padding: '3px 10px',
-                        borderRadius: 8,
-                        transition: 'all 0.2s ease'
-                      }}>
-                        ₹{weeklyPayable.toLocaleString('en-IN')}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              <h3 style={{ margin: 0, fontSize: 28, color: '#0F172A', fontWeight: 850 }}>Monthly Portal Access</h3>
+              <p style={{ margin: '6px 0 0', fontSize: 14, color: '#2563EB', fontWeight: 700 }}>
+                Unlocked for 30 Days &bull; Full Access to Courses, Projects &amp; Video Library
+              </p>
             </div>
-
-            {/* Direct Payment Action for Weekly */}
-            <div style={{
-              marginTop: 18, paddingTop: 16, borderTop: '1px solid #E2E8F0',
-              display: 'flex', flexDirection: 'column', gap: 10
-            }}>
-              {/* Dynamic Referral / Coupon Input row */}
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 5 }}>
-                  Have a Referral / Reference Code or Coupon?
-                </label>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input
-                    type="text"
-                    placeholder="Enter Referral Code / Coupon (e.g. REF-...)"
-                    value={isWeeklyCouponApplied ? appliedCoupon : couponInputs.weekly}
-                    disabled={isWeeklyCouponApplied}
-                    onChange={(e) => {
-                      handleSelectPlan('weekly');
-                      setCouponInputs(prev => ({ ...prev, weekly: e.target.value.toUpperCase() }));
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !isWeeklyCouponApplied) {
-                        e.preventDefault();
-                        handleApplyCoupon('weekly', couponInputs.weekly);
-                      }
-                    }}
-                    style={{
-                      flexGrow: 1, padding: '9px 12px', borderRadius: 8,
-                      border: '1px solid #CBD5E1', fontSize: 12.5, textTransform: 'uppercase',
-                      letterSpacing: '0.5px', background: isWeeklyCouponApplied ? '#F1F5F9' : '#FFFFFF'
-                    }}
-                  />
-                  {isWeeklyCouponApplied ? (
-                    <span
-                      style={{
-                        padding: '8px 14px', borderRadius: 8, background: '#DCFCE7',
-                        color: '#15803D', fontSize: 12, fontWeight: 700, border: '1px solid #86EFAC',
-                        display: 'flex', alignItems: 'center', gap: 4
-                      }}
-                    >
-                      ✓ Applied
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleSelectPlan('weekly');
-                        handleApplyCoupon('weekly', couponInputs.weekly);
-                      }}
-                      disabled={calcLoading}
-                      style={{
-                        padding: '8px 16px', borderRadius: 8, background: '#2563EB',
-                        color: '#FFF', fontSize: 12.5, fontWeight: 700, border: 'none', cursor: 'pointer'
-                      }}
-                    >
-                      {calcLoading && selectedPlan === 'weekly' ? 'Checking...' : 'Apply'}
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Dynamic Coupon Status Feedback */}
-              {couponStatus.plan === 'weekly' && couponStatus.message && (
-                <div style={{
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  color: couponStatus.isSuccess ? '#15803D' : '#DC2626',
-                  background: couponStatus.isSuccess ? '#DCFCE7' : '#FEE2E2',
-                  padding: '6px 10px',
-                  borderRadius: 6,
-                  border: couponStatus.isSuccess ? '1px solid #BBF7D0' : '1px solid #FECACA'
-                }}>
-                  {couponStatus.message}
-                </div>
-              )}
-
-              {/* UPI & Payment Options Banner */}
-              <div style={{
-                background: '#F8FAFC',
-                border: '1px dashed #CBD5E1',
-                borderRadius: 8,
-                padding: '8px 10px',
-                marginTop: 6,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 4
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, color: '#475569', fontWeight: 700 }}>
-                  <span>⚡ Instant UPI Payment:</span>
-                  <span style={{ color: '#16A34A', fontSize: 10.5 }}>✓ Zero Fee</span>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#5B21B6', background: '#EDE9FE', padding: '2px 6px', borderRadius: 4 }}>PhonePe</span>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#1E40AF', background: '#DBEAFE', padding: '2px 6px', borderRadius: 4 }}>Google Pay</span>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#0369A1', background: '#E0F2FE', padding: '2px 6px', borderRadius: 4 }}>Paytm</span>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#15803D', background: '#DCFCE7', padding: '2px 6px', borderRadius: 4 }}>BHIM UPI</span>
-                  <span style={{ fontSize: 10, color: '#64748B', fontWeight: 600 }}>• Cards / NetBanking</span>
-                </div>
-              </div>
-
-              {/* Dynamic Razorpay Button */}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleCheckout(false, 'weekly');
-                }}
-                disabled={paymentLoading}
-                style={{
-                  width: '100%', padding: '14px 18px', borderRadius: 10,
-                  background: 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)',
-                  color: '#FFF', fontSize: 15, fontWeight: 800,
-                  border: 'none', cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                  boxShadow: '0 8px 20px rgba(37, 99, 235, 0.25)',
-                  marginTop: 6
-                }}
-              >
-                {paymentLoading && selectedPlan === 'weekly'
-                  ? 'Connecting to UPI & Payment...'
-                  : `Pay ₹${weeklyPayable.toLocaleString('en-IN')} to Unlock Week 1 →`}
-              </button>
-
-              {/* Instant Test Checkout */}
-              <div style={{ textAlign: 'center' }}>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleCheckout(true, 'weekly');
-                  }}
-                  disabled={paymentLoading}
-                  style={{
-                    background: 'none', border: 'none', color: '#64748B',
-                    fontSize: 11.5, cursor: 'pointer', textDecoration: 'underline'
-                  }}
-                >
-                  ⚡ Instant Test Checkout (Simulated)
-                </button>
-              </div>
+            <div style={{ textAlign: 'right' }}>
+              <span style={{ fontSize: 16, color: '#94A3B8', textDecoration: 'line-through', marginRight: 10 }}>₹1,999</span>
+              <span style={{ fontSize: 38, fontWeight: 900, color: '#059669' }}>FREE</span>
+              <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>Zero payment required</div>
             </div>
           </div>
 
-          {/* Annual Membership Plan (Featured) */}
-          <div
-            onClick={() => handleSelectPlan('annual')}
+          {/* Features List */}
+          <div style={{
+            background: '#F8FAFC',
+            border: '1px solid #E2E8F0',
+            borderRadius: 16,
+            padding: '20px 22px',
+            marginBottom: 24
+          }}>
+            <div style={{ fontSize: 12, fontWeight: 800, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 14 }}>
+              Included in Your Free Monthly Access:
+            </div>
+            <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 12, fontSize: 13.5 }}>
+              {[
+                '30 Days Unlocked Portal Access',
+                'Python & Advance Python Modules',
+                'Machine Learning & SQL Foundations',
+                'Recorded Video Streaming in HD',
+                '5+ Industry-Level & Portfolio Projects',
+                'Monthly Learning Sprints & Assessments',
+                'Dedicated Student Dashboard & Roll ID',
+                'Direct Community & Doubt Support'
+              ].map((f, i) => (
+                <li key={i} style={{ display: 'flex', alignItems: 'center', gap: 9, color: '#1E293B', fontWeight: 600 }}>
+                  <Check size={17} color="#10B981" strokeWidth={2.6} /> {f}
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Primary Action Button */}
+          <button
+            type="button"
+            onClick={() => handleCheckout(false, 'monthly')}
+            disabled={paymentLoading}
             style={{
-              background: '#FFFFFF',
-              border: selectedPlan === 'annual' ? '2.5px solid #7C3AED' : '1px solid #E2E8F0',
-              borderRadius: 18, padding: '24px 22px', cursor: 'pointer',
-              position: 'relative', transition: 'all 0.2s ease',
-              display: 'flex', flexDirection: 'column', justifyContent: 'space-between',
-              boxShadow: selectedPlan === 'annual' ? '0 16px 40px rgba(124, 58, 237, 0.2)' : '0 2px 8px rgba(16, 27, 51, 0.04)'
+              width: '100%',
+              padding: '16px 24px',
+              borderRadius: 12,
+              background: 'linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%)',
+              color: '#FFFFFF',
+              fontSize: 17,
+              fontWeight: 800,
+              border: 'none',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 10,
+              boxShadow: '0 10px 25px rgba(37, 99, 235, 0.3)',
+              transition: 'all 0.2s ease'
             }}
           >
-            <div style={{
-              position: 'absolute', top: -12, right: 24,
-              background: 'linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%)',
-              color: '#FFF', fontSize: 11, fontWeight: 800, padding: '4px 12px',
-              borderRadius: 20, letterSpacing: '0.4px', textTransform: 'uppercase'
-            }}>
-              ⭐ BEST VALUE: SAVE UP TO ₹26,000
-            </div>
+            {paymentLoading ? (
+              <>
+                <Loader2 size={18} className="spin" /> Activating Free Portal Access...
+              </>
+            ) : (
+              <>
+                <Sparkles size={18} /> Enroll for Free Portal Access →
+              </>
+            )}
+          </button>
 
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
-                <div style={{ flex: 1, paddingRight: 10 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 5 }}>
-                    <span style={{
-                      fontSize: 10.5,
-                      fontWeight: 800,
-                      color: '#6D28D9',
-                      background: '#EDE9FE',
-                      padding: '2px 8px',
-                      borderRadius: 12,
-                      textTransform: 'uppercase',
-                      letterSpacing: '0.4px'
-                    }}>
-                      ⭐ Flagship 1-Year Program
-                    </span>
-                  </div>
-                  <h3 style={{ margin: 0, fontSize: 18.5, color: '#0F172A', fontWeight: 800, lineHeight: 1.35 }}>
-                    Machine Learning Engineer Internship
-                  </h3>
-                  <div style={{ fontSize: 13, color: '#7C3AED', fontWeight: 700, marginTop: 4, lineHeight: 1.35 }}>
-                    3 Months Training + 9 Months Industrial Training
-                  </div>
-                  {/* Designer-Grade Highlighted Internship Certificate Banner (Matching Image 3) */}
-                  <div style={{
-                    marginTop: 10,
-                    padding: '10px 14px',
-                    background: '#FFFBEB',
-                    borderRadius: 12,
-                    border: '2px solid #F59E0B',
-                    boxShadow: '0 4px 14px rgba(245, 158, 11, 0.12)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10
-                  }}>
-                    <Sparkles size={20} color="#D97706" style={{ flexShrink: 0 }} />
-                    <div style={{
-                      fontSize: 12.5,
-                      color: '#92400E',
-                      lineHeight: 1.45,
-                      fontWeight: 700
-                    }}>
-                      Finish it sooner to receive{' '}
-                      <u style={{
-                        fontWeight: 800,
-                        color: '#78350F',
-                        textUnderlineOffset: '3px',
-                        textDecorationThickness: '2px'
-                      }}>
-                        one year of internship certificate with industrial experience
-                      </u>
-                    </div>
-                  </div>
-                </div>
-                <div style={{
-                  width: 20, height: 20, borderRadius: '50%',
-                  border: selectedPlan === 'annual' ? '6px solid #7C3AED' : '2px solid #CBD5E1',
-                  background: '#FFF', flexShrink: 0, marginTop: 4
-                }} />
-              </div>
-
-              <div style={{ marginBottom: 16 }}>
-                <span style={{ fontSize: 14, color: '#94A3B8', textDecoration: 'line-through', marginRight: 8 }}>₹35,999</span>
-                <span style={{ fontSize: 32, fontWeight: 800, color: '#0F172A' }}>₹{annualPayable.toLocaleString('en-IN')}</span>
-                <span style={{ fontSize: 13, color: '#64748B' }}> / 1 full year</span>
-                <span style={{
-                  fontSize: 11,
-                  fontWeight: 700,
-                  color: (isAnnualCreditsApplied && isAnnualCouponApplied) ? '#059669' : '#7C3AED',
-                  background: (isAnnualCreditsApplied && isAnnualCouponApplied) ? '#D1FAE5' : '#EDE9FE',
-                  padding: '2px 8px',
-                  borderRadius: 4,
-                  marginLeft: 8
-                }}>
-                  {(isAnnualCreditsApplied && isAnnualCouponApplied) ? '₹24,500 SAVINGS APPLIED' : 'APPLY DISCOUNTS BELOW'}
-                </span>
-              </div>
-
-              {/* Core Features List (2 Columns) */}
-              <ul style={{
-                margin: '0 0 16px', padding: 0, listStyle: 'none',
-                display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
-                gap: '9px 12px', fontSize: 13
-              }}>
-                {[
-                  'Python & Advance Python',
-                  'Machine Learning & SQL',
-                  'All Recorded Sessions HD Streaming',
-                  '9+ Industry Level Projects',
-                  '4+ Portfolio Projects',
-                  'Community & Peer Network',
-                  'Support System (Live Doubt Sessions)',
-                  'Online Internship & Experience',
-                  'Verified Industry Certificate',
-                  'Resume Builder & LinkedIn Optimizer',
-                  '24 Free IT Interview Resources'
-                ].map((f, i) => (
-                  <li key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#334155' }}>
-                    <Check size={16} color="#8B5CF6" /> {f}
-                  </li>
-                ))}
-              </ul>
-
-              {/* Official Annual Pricing & Savings Breakdown */}
-              <div style={{
-                background: '#FAF5FF',
-                borderRadius: 14,
-                padding: '16px 18px',
-                border: '1px solid #E9D5FF',
-                marginTop: 14
-              }}>
-                <div style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  paddingBottom: 10,
-                  borderBottom: '1px solid #E9D5FF',
-                  marginBottom: 10
-                }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#6B21A8', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                    Internship Pricing Breakdown
-                  </span>
-                  <span style={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: '#7C3AED',
-                    background: '#EDE9FE',
-                    padding: '2px 8px',
-                    borderRadius: 12
-                  }}>
-                    1 Full Year Program
-                  </span>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 13 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', color: '#6B21A8', opacity: 0.85 }}>
-                    <span>Standard Annual Package</span>
-                    <span style={{ fontWeight: 600 }}>₹35,999</span>
-                  </div>
-
-                  {/* Score Credits ₹20,000 Row with Fixed Applied State & Shining Apply Button */}
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '8px 10px',
-                    borderRadius: 8,
-                    background: isAnnualCreditsApplied ? '#DCFCE7' : '#FFFFFF',
-                    border: isAnnualCreditsApplied ? '1px solid #86EFAC' : '1px dashed #CBD5E1',
-                    transition: 'all 0.2s ease'
-                  }}>
-                    <div>
-                      <div style={{ fontWeight: 700, color: isAnnualCreditsApplied ? '#15803D' : '#334155', fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <Tag size={13} color={isAnnualCreditsApplied ? '#16A34A' : '#7C3AED'} />
-                        Score Credits (₹20,000)
-                      </div>
-                      <div style={{ fontSize: 11, color: '#64748B' }}>
-                        {isAnnualCreditsApplied ? '✓ ₹20,000 score credits deducted' : 'Eligible score credits available'}
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      {isAnnualCreditsApplied ? (
-                        <>
-                          <span style={{ fontWeight: 800, color: '#16A34A', fontSize: 13 }}>- ₹20,000</span>
-                          <span style={{
-                            padding: '4px 10px',
-                            borderRadius: 6,
-                            border: '1px solid #86EFAC',
-                            fontSize: 11,
-                            fontWeight: 700,
-                            background: '#DCFCE7',
-                            color: '#15803D'
-                          }}>
-                            ✓ Applied
-                          </span>
-                        </>
-                      ) : (
-                        <div style={{
-                          position: 'relative',
-                          borderRadius: 8,
-                          padding: '2px',
-                          background: 'linear-gradient(90deg, #2563EB, #60A5FA, #38BDF8, #2563EB)',
-                          backgroundSize: '300% 300%',
-                          animation: 'rollingBorder 2.5s linear infinite',
-                          boxShadow: '0 2px 8px rgba(37, 99, 235, 0.3)',
-                          overflow: 'hidden'
-                        }}>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleSelectPlan('annual');
-                              setIsAnnualCreditsApplied(true);
-                            }}
-                            style={{
-                              position: 'relative',
-                              overflow: 'hidden',
-                              padding: '6px 14px',
-                              borderRadius: 6,
-                              border: 'none',
-                              cursor: 'pointer',
-                              fontSize: 11.5,
-                              fontWeight: 800,
-                              background: '#2563EB',
-                              color: '#FFFFFF',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5
-                            }}
-                          >
-                            <div style={{
-                              position: 'absolute',
-                              top: 0,
-                              left: 0,
-                              width: '45%',
-                              height: '100%',
-                              background: 'linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent)',
-                              animation: 'rollShimmerSweep 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite',
-                              pointerEvents: 'none'
-                            }} />
-                            <Sparkles size={12} color="#FFF" />
-                            <span style={{ position: 'relative', zIndex: 1 }}>Apply</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Enrolly Coupon ₹4,500 Row with Fixed Applied State & Shining Apply Button */}
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '8px 10px',
-                    borderRadius: 8,
-                    background: isAnnualCouponApplied ? '#DCFCE7' : '#FFFFFF',
-                    border: isAnnualCouponApplied ? '1px solid #86EFAC' : '1px dashed #CBD5E1',
-                    transition: 'all 0.2s ease'
-                  }}>
-                    <div>
-                      <div style={{ fontWeight: 700, color: isAnnualCouponApplied ? '#15803D' : '#334155', fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <Gift size={13} color={isAnnualCouponApplied ? '#16A34A' : '#7C3AED'} />
-                        Enrolly Coupon (₹4,500)
-                      </div>
-                      <div style={{ fontSize: 11, color: '#64748B' }}>
-                        {isAnnualCouponApplied ? '✓ ₹4,500 coupon discount applied' : 'Special enrollment voucher'}
-                      </div>
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      {isAnnualCouponApplied ? (
-                        <>
-                          <span style={{ fontWeight: 800, color: '#16A34A', fontSize: 13 }}>- ₹4,500</span>
-                          <span style={{
-                            padding: '4px 10px',
-                            borderRadius: 6,
-                            border: '1px solid #86EFAC',
-                            fontSize: 11,
-                            fontWeight: 700,
-                            background: '#DCFCE7',
-                            color: '#15803D'
-                          }}>
-                            ✓ Applied
-                          </span>
-                        </>
-                      ) : (
-                        <div style={{
-                          position: 'relative',
-                          borderRadius: 8,
-                          padding: '2px',
-                          background: 'linear-gradient(90deg, #7C3AED, #C084FC, #EC4899, #7C3AED)',
-                          backgroundSize: '300% 300%',
-                          animation: 'rollingBorder 2.5s linear infinite',
-                          boxShadow: '0 2px 8px rgba(124, 58, 237, 0.3)',
-                          overflow: 'hidden'
-                        }}>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleSelectPlan('annual');
-                              setIsAnnualCouponApplied(true);
-                            }}
-                            style={{
-                              position: 'relative',
-                              overflow: 'hidden',
-                              padding: '6px 14px',
-                              borderRadius: 6,
-                              border: 'none',
-                              cursor: 'pointer',
-                              fontSize: 11.5,
-                              fontWeight: 800,
-                              background: '#7C3AED',
-                              color: '#FFFFFF',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 5
-                            }}
-                          >
-                            <div style={{
-                              position: 'absolute',
-                              top: 0,
-                              left: 0,
-                              width: '45%',
-                              height: '100%',
-                              background: 'linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent)',
-                              animation: 'rollShimmerSweep 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite',
-                              pointerEvents: 'none'
-                            }} />
-                            <Sparkles size={12} color="#FFF" />
-                            <span style={{ position: 'relative', zIndex: 1 }}>Apply</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Separate Custom Coupon (if applied via promo input) */}
-                  {isAnnualCustomCouponApplied && (
-                    <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      padding: '8px 10px',
-                      borderRadius: 8,
-                      background: '#DCFCE7',
-                      border: '1px solid #86EFAC'
-                    }}>
-                      <div>
-                        <div style={{ fontWeight: 700, color: '#15803D', fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 5 }}>
-                          <Gift size={13} color="#16A34A" />
-                          Promo Code ({appliedCoupon})
-                        </div>
-                        <div style={{ fontSize: 11, color: '#15803D' }}>
-                          ✓ Additional discount applied
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontWeight: 800, color: '#16A34A', fontSize: 13 }}>
-                          - ₹{customAnnualCouponDiscount.toLocaleString('en-IN')}
-                        </span>
-                        <span style={{
-                          padding: '4px 10px',
-                          borderRadius: 6,
-                          border: '1px solid #86EFAC',
-                          fontSize: 11,
-                          fontWeight: 700,
-                          background: '#DCFCE7',
-                          color: '#15803D'
-                        }}>
-                          ✓ Applied
-                        </span>
-                      </div>
-                    </div>
-                  )}
-
-                  <div style={{
-                    borderTop: '1.5px dashed #D8B4FE',
-                    paddingTop: 10,
-                    marginTop: 4,
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center'
-                  }}>
-                    <div>
-                      <div style={{ fontSize: 11, fontWeight: 700, color: '#6B21A8', textTransform: 'uppercase' }}>
-                        Net Payable Amount
-                      </div>
-                      <div style={{ fontSize: 11, color: (isAnnualCreditsApplied && isAnnualCouponApplied) ? '#16A34A' : '#7C3AED', fontWeight: 600 }}>
-                        {(isAnnualCreditsApplied && isAnnualCouponApplied)
-                          ? '✓ Score Credits + Enrolly Coupon Applied'
-                          : (isAnnualCreditsApplied || isAnnualCouponApplied)
-                            ? 'Discount Applied'
-                            : 'Press Apply above to reduce to ₹11,499'}
-                      </div>
-                    </div>
-                    <div style={{ textAlign: 'right' }}>
-                      <span style={{
-                        fontSize: 22,
-                        fontWeight: 800,
-                        color: '#0F172A',
-                        background: (isAnnualCreditsApplied && isAnnualCouponApplied) ? '#DCFCE7' : '#FEF08A',
-                        padding: '3px 10px',
-                        borderRadius: 8,
-                        transition: 'all 0.2s ease'
-                      }}>
-                        ₹{annualPayable.toLocaleString('en-IN')}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Direct Payment Action for Annual */}
-            <div style={{
-              marginTop: 18, paddingTop: 16, borderTop: '1px solid #E2E8F0',
-              display: 'flex', flexDirection: 'column', gap: 10
-            }}>
-              {/* Dynamic Referral / Coupon Input row */}
-              <div>
-                <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 5 }}>
-                  Have a Referral / Reference Code or Coupon?
-                </label>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input
-                    type="text"
-                    placeholder="Enter Referral Code / Coupon (e.g. REF-...)"
-                    value={isAnnualCustomCouponApplied ? appliedCoupon : couponInputs.annual}
-                    disabled={isAnnualCustomCouponApplied}
-                    onChange={(e) => {
-                      handleSelectPlan('annual');
-                      setCouponInputs(prev => ({ ...prev, annual: e.target.value.toUpperCase() }));
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !isAnnualCustomCouponApplied) {
-                        e.preventDefault();
-                        handleApplyCoupon('annual', couponInputs.annual);
-                      }
-                    }}
-                    style={{
-                      flexGrow: 1, padding: '9px 12px', borderRadius: 8,
-                      border: '1px solid #CBD5E1', fontSize: 12.5, textTransform: 'uppercase',
-                      letterSpacing: '0.5px', background: isAnnualCustomCouponApplied ? '#F1F5F9' : '#FFFFFF'
-                    }}
-                  />
-                  {isAnnualCustomCouponApplied ? (
-                    <span
-                      style={{
-                        padding: '8px 14px', borderRadius: 8, background: '#DCFCE7',
-                        color: '#15803D', fontSize: 12, fontWeight: 700, border: '1px solid #86EFAC',
-                        display: 'flex', alignItems: 'center', gap: 4
-                      }}
-                    >
-                      ✓ Applied
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleSelectPlan('annual');
-                        handleApplyCoupon('annual', couponInputs.annual);
-                      }}
-                      disabled={calcLoading}
-                      style={{
-                        padding: '8px 16px', borderRadius: 8, background: '#7C3AED',
-                        color: '#FFF', fontSize: 12.5, fontWeight: 700, border: 'none', cursor: 'pointer'
-                      }}
-                    >
-                      {calcLoading && selectedPlan === 'annual' ? 'Checking...' : 'Apply'}
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Dynamic Coupon Status Feedback */}
-              {couponStatus.plan === 'annual' && couponStatus.message && (
-                <div style={{
-                  fontSize: 11.5,
-                  fontWeight: 600,
-                  color: couponStatus.isSuccess ? '#15803D' : '#DC2626',
-                  background: couponStatus.isSuccess ? '#DCFCE7' : '#FEE2E2',
-                  padding: '6px 10px',
-                  borderRadius: 6,
-                  border: couponStatus.isSuccess ? '1px solid #BBF7D0' : '1px solid #FECACA'
-                }}>
-                  {couponStatus.message}
-                </div>
-              )}
-
-              {/* UPI & Payment Options Banner */}
-              <div style={{
-                background: '#FDF4FF',
-                border: '1px dashed #E879F9',
-                borderRadius: 8,
-                padding: '8px 10px',
-                marginTop: 6,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 4
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11, color: '#6B21A8', fontWeight: 700 }}>
-                  <span>⚡ Instant UPI Payment:</span>
-                  <span style={{ color: '#16A34A', fontSize: 10.5 }}>✓ Zero Fee</span>
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#5B21B6', background: '#EDE9FE', padding: '2px 6px', borderRadius: 4 }}>PhonePe</span>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#1E40AF', background: '#DBEAFE', padding: '2px 6px', borderRadius: 4 }}>Google Pay</span>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#0369A1', background: '#E0F2FE', padding: '2px 6px', borderRadius: 4 }}>Paytm</span>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: '#15803D', background: '#DCFCE7', padding: '2px 6px', borderRadius: 4 }}>BHIM UPI</span>
-                  <span style={{ fontSize: 10, color: '#64748B', fontWeight: 600 }}>• Cards / NetBanking</span>
-                </div>
-              </div>
-
-              {/* Dynamic Razorpay Button */}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleCheckout(false, 'annual');
-                }}
-                disabled={paymentLoading}
-                style={{
-                  width: '100%', padding: '14px 18px', borderRadius: 10,
-                  background: 'linear-gradient(135deg, #7C3AED 0%, #6366F1 100%)',
-                  color: '#FFF', fontSize: 15, fontWeight: 800,
-                  border: 'none', cursor: 'pointer',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                  boxShadow: '0 8px 20px rgba(124, 58, 237, 0.3)',
-                  marginTop: 6
-                }}
-              >
-                {paymentLoading && selectedPlan === 'annual'
-                  ? 'Connecting to UPI & Payment...'
-                  : `Pay ₹${annualPayable.toLocaleString('en-IN')} for Machine Learning Engineer Internship →`}
-              </button>
-
-              {/* Instant Test Checkout */}
-              <div style={{ textAlign: 'center' }}>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleCheckout(true, 'annual');
-                  }}
-                  disabled={paymentLoading}
-                  style={{
-                    background: 'none', border: 'none', color: '#64748B',
-                    fontSize: 11.5, cursor: 'pointer', textDecoration: 'underline'
-                  }}
-                >
-                  ⚡ Instant Test Checkout (Simulated)
-                </button>
-              </div>
-            </div>
-          </div>
+          <p style={{ textAlign: 'center', fontSize: 12, color: '#64748B', margin: '12px 0 0' }}>
+            Instant student user account creation &bull; Valid for 30 days &bull; No credit card or UPI payment required
+          </p>
         </div>
       </section>
 
@@ -4136,7 +3399,7 @@ export default function AcademyShowcase() {
                   Verify Registered Email
                 </h3>
                 <p style={{ fontSize: 13, color: '#64748B', margin: 0, lineHeight: 1.5 }}>
-                  A 6-digit authorization code was sent to your email. Enter it below to unlock payment checkout.
+                  A 6-digit verification code was sent to your email. Enter it below to activate your free portal access.
                 </p>
               </div>
 
@@ -4395,7 +3658,7 @@ export default function AcademyShowcase() {
                       </>
                     ) : (
                       <>
-                        <span>Verify & Proceed to Pay</span>
+                        <span>Verify &amp; Activate Portal Access</span>
                         <ArrowRight size={15} strokeWidth={2.5} />
                       </>
                     )}
@@ -4525,7 +3788,7 @@ export default function AcademyShowcase() {
         )
       }
 
-      {/* MODAL: PROSPECTIVE STUDENT SIGNUP & REGISTRATION BEFORE PAYMENT */}
+      {/* MODAL: PROSPECTIVE STUDENT SIGNUP & REGISTRATION BEFORE ENROLLMENT */}
       {
         showLeadModal && (
           <div style={{
@@ -4547,14 +3810,14 @@ export default function AcademyShowcase() {
                 fontSize: 11, fontWeight: 800, textTransform: 'uppercase',
                 letterSpacing: '0.5px', marginBottom: 12
               }}>
-                <User size={13} strokeWidth={2.4} /> Step 1 of 2 &bull; Student Registration
+                <User size={13} strokeWidth={2.4} /> Step 1 of 2 &bull; Free Student Registration
               </div>
 
               <h3 style={{ fontSize: 21, fontWeight: 800, color: '#0F172A', margin: '0 0 6px', letterSpacing: '-0.02em' }}>
-                Create Your Portal Account
+                Create Your Free Portal Account
               </h3>
               <p style={{ fontSize: 13, color: '#64748B', margin: '0 0 18px', lineHeight: 1.5 }}>
-                Register your student details below. We'll verify your email via a 6-digit OTP before unlocking payment checkout.
+                Enter your student details below. We'll verify your email via a 6-digit OTP and instantly activate your 30-day portal access.
               </p>
 
               {modalError && (
@@ -4695,10 +3958,10 @@ export default function AcademyShowcase() {
               </div>
 
               <h2 style={{ fontSize: 24, fontWeight: 800, color: '#101B33', margin: '0 0 8px' }}>
-                Membership Activated! 🎉
+                Free Portal Access Activated! 🎉
               </h2>
               <p style={{ fontSize: 14, color: '#64748B', lineHeight: 1.5, margin: '0 0 24px' }}>
-                Your <strong>{paymentSuccessData.planName}</strong> has been successfully confirmed and your portal login account is now active.
+                Your <strong>{paymentSuccessData.planName || 'Monthly Portal Access'}</strong> has been activated for 30 days. Your portal student account is ready!
               </p>
 
               <div style={{ background: '#F8FAFD', padding: 18, borderRadius: 12, textAlign: 'left', marginBottom: 24, border: '1px solid #E3E9F4' }}>

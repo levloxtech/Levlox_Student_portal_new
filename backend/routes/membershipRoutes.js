@@ -26,38 +26,38 @@ function getRazorpay() {
 
 // ── DEFAULT PLANS CONFIGURATION ──────────────────────────────────────────────
 const PLANS = {
-  weekly: {
-    id: 'weekly',
-    name: 'Weekly Learning Cycle',
-    cycleLabel: 'Weekly Learning Cycle',
-    listedPrice: 749, // 749 canceled, now ₹113
-    promotionalPrice: 113, // Week 1 promotional access
-    renewalPrice: 299,   // Week 2+ renewals
-    durationDays: 7,
+  monthly: {
+    id: 'monthly',
+    name: 'Monthly Portal Access',
+    cycleLabel: 'Monthly Learning Access',
+    listedPrice: 749,
+    promotionalPrice: 499,
+    renewalPrice: 499,
+    durationDays: 30,
     features: [
-      '7 Days Unlocked Portal Access',
+      '30 Days Unlocked Portal Access',
       'Python & Advance Python Modules',
       'Machine Learning & SQL Foundations',
       'Recorded Video Streaming in HD',
       '5+ Industry-Level & Portfolio Projects',
-      'Weekly Learning Sprints & Assessments'
+      'Monthly Learning Modules & Assessments'
     ]
   },
-  monthly: { // Alias for backward compatibility
-    id: 'weekly',
-    name: 'Weekly Learning Cycle',
-    cycleLabel: 'Weekly Learning Cycle',
+  weekly: {
+    id: 'monthly',
+    name: 'Monthly Portal Access',
+    cycleLabel: 'Monthly Learning Access',
     listedPrice: 749,
-    promotionalPrice: 113,
-    renewalPrice: 299,
-    durationDays: 7,
+    promotionalPrice: 499,
+    renewalPrice: 499,
+    durationDays: 30,
     features: [
-      '7 Days Unlocked Portal Access',
+      '30 Days Unlocked Portal Access',
       'Python & Advance Python Modules',
       'Machine Learning & SQL Foundations',
       'Recorded Video Streaming in HD',
       '5+ Industry-Level & Portfolio Projects',
-      'Weekly Learning Sprints & Assessments'
+      'Monthly Learning Modules & Assessments'
     ]
   },
   annual: {
@@ -66,9 +66,9 @@ const PLANS = {
     programTitle: 'Machine Learning Engineer Internship with 3 Months Training and 9 Months Industrial Training',
     programNote: 'Finish it sooner to receive one year of internship certificate with industrial experience',
     listedPrice: 35999,
-    promotionalPrice: 35999,
+    promotionalPrice: 9999,
     offerHeadline: 'Machine Learning Engineer Internship Program',
-    savingsLabel: 'Save ₹24,500 with Score Credits & Enrolly Coupon',
+    savingsLabel: 'Save ₹26,000 with Academy Scholarship Discount',
     bonusCreditNotice: 'Score credits ₹20,000 and Enrolly coupon ₹4,500 applicable.',
     durationDays: 365,
     features: [
@@ -274,8 +274,8 @@ function getCouponDiscountAmount(matchedCoupon, basePrice, planId = 'weekly') {
   const isPercent = matchedCoupon.discountType === 'percentage' || matchedCoupon.isPercentage === true;
   const val = Number(matchedCoupon.discount) || 0;
   if (isPercent) {
-    // If annual and basePrice is the 35999 list price, calculate percentage on the net offer base (₹11,499)
-    const effectiveBase = (planId === 'annual' && basePrice > 11499) ? 11499 : basePrice;
+    // If annual and basePrice is the 35999 list price, calculate percentage on the net offer base (₹9,999)
+    const effectiveBase = (planId === 'annual' && basePrice > 9999) ? 9999 : basePrice;
     return Math.min(basePrice, Math.round((effectiveBase * val) / 100));
   }
   return Math.min(basePrice, val);
@@ -362,7 +362,7 @@ const handleVerifyCoupon = (req, res) => {
     return res.status(400).json({ valid: false, error: `Coupon '${code}' is not applicable on this plan.` });
   }
 
-  const basePrice = (planId === 'annual') ? 11499 : 299;
+  const basePrice = (planId === 'annual') ? 9999 : 499;
   const discountAmount = getCouponDiscountAmount(matched, basePrice, planId);
 
   return res.json({
@@ -742,7 +742,7 @@ router.post('/calculate-price', (req, res) => {
   }
 
   let basePrice = isWeekly
-    ? (isRenewal ? (plan.renewalPrice || 299) : (plan.promotionalPrice || 113))
+    ? (isRenewal ? (plan.renewalPrice || 499) : (plan.promotionalPrice || 499))
     : (plan.listedPrice || 35999);
 
   if (planId === 'annual') {
@@ -752,7 +752,7 @@ router.post('/calculate-price', (req, res) => {
     const existingStudent = normEmail ? studentsCheck.find(s => s.email?.toLowerCase() === normEmail) : null;
     const isQualified = Boolean(existingUser?.hasPassedInternshipExam || existingStudent?.hasPassedInternshipExam || req.query.isQualified === 'true' || req.query.qualified === 'true' || req.body.isQualified);
     if (isQualified) {
-      basePrice = 11499;
+      basePrice = 9999;
     }
   }
 
@@ -819,23 +819,41 @@ const paymentOtpCache = new Map();
 function getMailTransporter() {
   try {
     const nodemailer = require('nodemailer');
-    if (!process.env.MAIL_HOST || !process.env.MAIL_USER) {
-      console.log('[Membership] Mail config missing in .env');
+    const host = process.env.MAIL_HOST || 'smtp.gmail.com';
+    const port = Number(process.env.MAIL_PORT) || 587;
+    const user = process.env.MAIL_USER;
+    const pass = process.env.MAIL_PASSWORD || process.env.MAIL_PASS;
+    if (!user || !pass) {
+      console.warn('[Membership] Mail config missing in .env (MAIL_USER / MAIL_PASSWORD).');
       return null;
     }
     return nodemailer.createTransport({
-      host: process.env.MAIL_HOST,
-      port: Number(process.env.MAIL_PORT) || 587,
-      secure: Number(process.env.MAIL_PORT) === 465,
-      auth: {
-        user: process.env.MAIL_USER,
-        pass: process.env.MAIL_PASSWORD
-      }
+      host,
+      port,
+      secure: port === 465,
+      auth: { user, pass },
+      tls: { rejectUnauthorized: process.env.NODE_ENV === 'production' },
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 15000
     });
   } catch (err) {
     console.error('[Membership] Mail transporter error:', err.message);
     return null;
   }
+}
+
+function resolvePortalBaseUrl(req) {
+  const rawOrigin = req?.headers?.origin || req?.headers?.referer;
+  if (rawOrigin) {
+    try {
+      const parsed = new URL(rawOrigin);
+      return `${parsed.protocol}//${parsed.host}`;
+    } catch (_) {
+      // Fall back to configured APP_URL
+    }
+  }
+  return (process.env.APP_URL || 'https://www.levloxstudent.com').replace(/\/+$/, '');
 }
 
 // POST /api/membership/send-payment-otp
@@ -844,6 +862,13 @@ router.post('/send-payment-otp', async (req, res) => {
     const { email, name, planId } = req.body || {};
     if (!email || !String(email).trim() || !String(email).includes('@')) {
       return res.status(400).json({ error: 'A valid email address is required.' });
+    }
+
+    const transporter = getMailTransporter();
+    if (!transporter) {
+      return res.status(503).json({
+        error: 'Email service is not configured on the server. Please set MAIL_HOST, MAIL_USER, and MAIL_PASSWORD in backend/.env.'
+      });
     }
 
     const normEmail = String(email).toLowerCase().trim();
@@ -858,74 +883,73 @@ router.post('/send-payment-otp', async (req, res) => {
       createdAt: Date.now()
     });
 
-    console.log(`[Payment OTP] Generated for ${normEmail}: ${otpCode}`);
+    console.log(`[Email OTP] Generated for ${normEmail}: ${otpCode}`);
 
-    // Send real email via SMTP
-    const transporter = getMailTransporter();
-    if (transporter) {
-      const planName = PLANS[planId]?.name || 'Levlox Academy Membership';
-      const mailHtml = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8" />
-          <style>
-            body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #F8FAFC; margin: 0; padding: 24px; }
-            .card { max-width: 540px; margin: 0 auto; background: #FFFFFF; border-radius: 16px; border: 1px solid #E2E8F0; overflow: hidden; box-shadow: 0 10px 30px rgba(16, 27, 51, 0.06); }
-            .header { background: linear-gradient(135deg, #101B33 0%, #1E293B 100%); padding: 28px 24px; text-align: center; color: #FFFFFF; }
-            .header h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: 0.5px; }
-            .header p { margin: 6px 0 0; font-size: 13px; color: #94A3B8; }
-            .body { padding: 32px 28px; color: #334155; }
-            .otp-box { text-align: center; margin: 28px 0; }
-            .otp-code { display: inline-block; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #2563EB; background: #EFF6FF; padding: 14px 28px; border-radius: 10px; border: 2px dashed #93C5FD; font-family: 'Courier New', monospace; }
-            .footer { padding: 20px 24px; background: #F8FAFC; border-top: 1px solid #E2E8F0; font-size: 11.5px; color: #94A3B8; text-align: center; }
-          </style>
-        </head>
-        <body>
-          <div class="card">
-            <div class="header">
-              <h1>LEVLOX ACADEMY</h1>
-              <p>Email Authorization & Payment Security</p>
-            </div>
-            <div class="body">
-              <h2 style="font-size: 18px; color: #0F172A; margin: 0 0 12px;">Authorize Your Payment</h2>
-              <p style="font-size: 14px; line-height: 1.6; margin: 0 0 16px;">
-                Hello <strong>${name || 'Student'}</strong>,
-              </p>
-              <p style="font-size: 14px; line-height: 1.6; margin: 0 0 20px; color: #475569;">
-                Please enter the verification code below on the Levlox Academy checkout window to verify your registered email (<strong>${normEmail}</strong>) and proceed to the payment gateway:
-              </p>
-              
-              <div class="otp-box">
-                <span class="otp-code">${otpCode}</span>
-              </div>
-
-              <div style="background: #F1F5F9; border-left: 4px solid #2563EB; padding: 12px 16px; border-radius: 0 8px 8px 0; margin-bottom: 20px;">
-                <p style="margin: 0; font-size: 12.5px; color: #475569;">
-                  ⏱️ This verification code expires in <strong>10 minutes</strong>. For your security, never share this code with anyone.
-                </p>
-              </div>
-
-              <p style="font-size: 13px; color: #64748B; margin: 0;">
-                Enrolling in: <strong>${planName}</strong>
-              </p>
-            </div>
-            <div class="footer">
-              &copy; ${new Date().getFullYear()} Levlox Tech Private Limited. All rights reserved.<br />
-              Need assistance? Email us at <a href="mailto:sales@levlox.in" style="color: #2563EB;">sales@levlox.in</a>
-            </div>
+    const planName = PLANS[planId]?.name || 'Monthly Portal Access';
+    const mailHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8" />
+        <style>
+          body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #F8FAFC; margin: 0; padding: 24px; }
+          .card { max-width: 540px; margin: 0 auto; background: #FFFFFF; border-radius: 16px; border: 1px solid #E2E8F0; overflow: hidden; box-shadow: 0 10px 30px rgba(16, 27, 51, 0.06); }
+          .header { background: linear-gradient(135deg, #101B33 0%, #1E293B 100%); padding: 28px 24px; text-align: center; color: #FFFFFF; }
+          .header h1 { margin: 0; font-size: 24px; font-weight: 800; letter-spacing: 0.5px; }
+          .header p { margin: 6px 0 0; font-size: 13px; color: #94A3B8; }
+          .body { padding: 32px 28px; color: #334155; }
+          .otp-box { text-align: center; margin: 28px 0; }
+          .otp-code { display: inline-block; font-size: 34px; font-weight: 800; letter-spacing: 8px; color: #2563EB; background: #EFF6FF; padding: 14px 28px; border-radius: 10px; border: 2px dashed #93C5FD; font-family: 'Courier New', monospace; }
+          .footer { padding: 20px 24px; background: #F8FAFC; border-top: 1px solid #E2E8F0; font-size: 11.5px; color: #94A3B8; text-align: center; }
+        </style>
+      </head>
+      <body>
+        <div class="card">
+          <div class="header">
+            <h1>LEVLOX ACADEMY</h1>
+            <p>Email Verification &amp; Portal Access</p>
           </div>
-        </body>
-        </html>
-      `;
+          <div class="body">
+            <h2 style="font-size: 18px; color: #0F172A; margin: 0 0 12px;">Verify Your Email Address</h2>
+            <p style="font-size: 14px; line-height: 1.6; margin: 0 0 16px;">
+              Hello <strong>${name || 'Student'}</strong>,
+            </p>
+            <p style="font-size: 14px; line-height: 1.6; margin: 0 0 20px; color: #475569;">
+              Please enter the 6-digit verification code below on Levlox Academy to confirm your email (<strong>${normEmail}</strong>) and activate your portal account:
+            </p>
+            
+            <div class="otp-box">
+              <span class="otp-code">${otpCode}</span>
+            </div>
 
-      await transporter.sendMail({
-        from: `"${process.env.MAIL_FROM_NAME || 'Levlox Academy'}" <${process.env.MAIL_FROM || process.env.MAIL_USER}>`,
-        to: normEmail,
-        subject: `Your Levlox Academy Payment Verification Code: ${otpCode}`,
-        html: mailHtml
-      });
-    }
+            <div style="background: #F1F5F9; border-left: 4px solid #2563EB; padding: 12px 16px; border-radius: 0 8px 8px 0; margin-bottom: 20px;">
+              <p style="margin: 0; font-size: 12.5px; color: #475569;">
+                ⏱️ This verification code expires in <strong>10 minutes</strong>. For your security, never share this code with anyone.
+              </p>
+            </div>
+
+            <p style="font-size: 13px; color: #64748B; margin: 0;">
+              Program: <strong>${planName}</strong>
+            </p>
+          </div>
+          <div class="footer">
+            &copy; ${new Date().getFullYear()} Levlox Tech Private Limited. All rights reserved.<br />
+            Need assistance? Email us at <a href="mailto:sales@levlox.in" style="color: #2563EB;">sales@levlox.in</a>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    await transporter.sendMail({
+      from: `"${process.env.MAIL_FROM_NAME || 'Levlox Academy'}" <${process.env.MAIL_FROM || process.env.MAIL_USER}>`,
+      to: normEmail,
+      subject: `Your Levlox Academy Verification Code: ${otpCode}`,
+      text: `Hello ${name || 'Student'}, your Levlox Academy verification code is ${otpCode}. It expires in 10 minutes.`,
+      html: mailHtml
+    });
+
+    console.log(`[Email OTP] Sent verification code to ${normEmail}`);
 
     res.json({
       success: true,
@@ -972,6 +996,278 @@ router.post('/verify-payment-otp', (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ error: 'Verification failed: ' + err.message });
+  }
+});
+
+// ── ROUTE: FREE MONTHLY PORTAL ENROLLMENT (ZERO-PAYMENT DIRECT ACTIVATION) ───
+router.post('/enroll-free', async (req, res) => {
+  try {
+    const { email, name, phone, password, userType = 'student', planId = 'monthly' } = req.body || {};
+
+    const normEmail = email ? String(email).toLowerCase().trim() : '';
+    if (!normEmail || !name || !phone) {
+      return res.status(400).json({ error: 'Name, email, and mobile number are required to enroll.' });
+    }
+
+    const otpRecord = paymentOtpCache.get(normEmail);
+    if (!otpRecord || !otpRecord.verified) {
+      return res.status(403).json({ error: 'Email verification required. Please verify the 6-digit OTP sent to your registered email before enrollment.' });
+    }
+
+    const plan = PLANS[planId] || PLANS['monthly'];
+    const durationDays = plan.durationDays || 30;
+
+    const users = localDb.loadCollection('users');
+    const students = localDb.loadCollection('students');
+    const memberships = localDb.loadCollection('memberships');
+
+    let user = users.find(u => u.email?.toLowerCase() === normEmail);
+    let student = students.find(s => s.email?.toLowerCase() === normEmail);
+
+    let studentId = student?.id || student?.uid || user?.id || `LVX-STD-${Math.floor(10000 + Math.random() * 90000)}`;
+
+    let baseStartTime = Date.now();
+    const existingExpiry = student?.accessExpiresAt || user?.portalExpiresAt;
+    if (existingExpiry && new Date(existingExpiry).getTime() > Date.now()) {
+      baseStartTime = new Date(existingExpiry).getTime();
+    }
+    const startDate = new Date();
+    const expiresAt = new Date(baseStartTime + durationDays * 24 * 60 * 60 * 1000);
+
+    // Dedicated "Portal Students" batch
+    const batches = localDb.loadCollection('batches');
+    let portalBatch = batches.find(b => b.name === 'Portal Students' || b.id === 'batch_portal_students');
+    if (!portalBatch) {
+      portalBatch = {
+        id: 'batch_portal_students',
+        uid: 'batch_portal_students',
+        name: 'Portal Students',
+        code: 'PORTAL-STD',
+        course: 'Levlox Academy',
+        course_name: 'Levlox Academy Membership',
+        status: 'active',
+        description: 'Dedicated batch for self-paced portal students with access to Python, Machine Learning, SQL and Project recorded sessions.',
+        isPortalOnly: true,
+        createdAt: new Date().toISOString()
+      };
+      batches.push(portalBatch);
+      localDb.saveCollection('batches', batches);
+    }
+
+    const invoiceNumber = `FREE-INV-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
+
+    const chosenPassword = password || null;
+    let tempPassword = chosenPassword;
+    if (!tempPassword) {
+      const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+      tempPassword = `Levlox@${randomSuffix}`;
+    }
+
+    if (!user) {
+      const { salt, hash } = localDb.hashPassword(tempPassword);
+      user = {
+        id: studentId,
+        uid: studentId,
+        email: normEmail,
+        name: name.trim(),
+        role: 'student',
+        phone: String(phone).trim(),
+        status: 'active',
+        isDeactivated: false,
+        requiresPasswordChange: !chosenPassword,
+        customPasswordSet: Boolean(chosenPassword),
+        batch: 'Portal Students',
+        batch_name: 'Portal Students',
+        batch_id: 'batch_portal_students',
+        isPortalOnly: true,
+        isFreeEnrollment: true,
+        enrollmentSource: 'academy_free',
+        salt,
+        passwordHash: hash,
+        tempPassword,
+        rawPassword: tempPassword,
+        portalExpiresAt: expiresAt.toISOString(),
+        membership: {
+          planId: 'monthly',
+          planName: plan.name,
+          status: 'active',
+          startDate: startDate.toISOString(),
+          expiresAt: expiresAt.toISOString(),
+          invoiceNumber
+        },
+        internshipHubAccess: false,
+        hasInternshipHubAccess: false,
+        createdAt: new Date().toISOString()
+      };
+      users.push(user);
+    } else {
+      if (chosenPassword) {
+        const { salt, hash } = localDb.hashPassword(chosenPassword);
+        user.salt = salt;
+        user.passwordHash = hash;
+        user.tempPassword = chosenPassword;
+        user.rawPassword = chosenPassword;
+        user.customPasswordSet = true;
+        user.requiresPasswordChange = false;
+        tempPassword = chosenPassword;
+      }
+      user.status = 'active';
+      user.isDeactivated = false;
+      user.isMembershipExpired = false;
+      user.role = 'student';
+      if (!user.batch || user.isPortalOnly || user.batch_id === 'batch_portal_students') {
+        user.batch = 'Portal Students';
+        user.batch_name = 'Portal Students';
+        user.batch_id = 'batch_portal_students';
+        user.isPortalOnly = true;
+        user.isFreeEnrollment = true;
+        user.enrollmentSource = 'academy_free';
+      }
+      user.portalExpiresAt = expiresAt.toISOString();
+      user.membership = {
+        planId: 'monthly',
+        planName: plan.name,
+        status: 'active',
+        startDate: startDate.toISOString(),
+        expiresAt: expiresAt.toISOString(),
+        invoiceNumber
+      };
+      user.updatedAt = new Date().toISOString();
+      tempPassword = chosenPassword || user.tempPassword || user.rawPassword || 'Your chosen password';
+    }
+    localDb.saveCollection('users', users);
+
+    if (!student) {
+      student = {
+        id: studentId,
+        uid: studentId,
+        rollNumber: studentId,
+        name: name.trim(),
+        email: normEmail,
+        phone: String(phone).trim(),
+        status: 'active',
+        isDeactivated: false,
+        isMembershipExpired: false,
+        tempPassword,
+        rawPassword: tempPassword,
+        password: tempPassword,
+        course: 'Levlox Academy',
+        course_name: 'Levlox Academy Membership',
+        batch: 'Portal Students',
+        batch_name: 'Portal Students',
+        batch_id: 'batch_portal_students',
+        isPortalOnly: true,
+        isFreeEnrollment: true,
+        enrollmentSource: 'academy_free',
+        feesStatus: 'Paid',
+        accessExpiresAt: expiresAt.toISOString(),
+        membership: {
+          planId: 'monthly',
+          planName: plan.name,
+          invoiceNumber,
+          expiresAt: expiresAt.toISOString()
+        },
+        internshipHubAccess: false,
+        hasInternshipHubAccess: false,
+        createdAt: new Date().toISOString()
+      };
+      students.push(student);
+    } else {
+      student.status = 'active';
+      student.isDeactivated = false;
+      student.isMembershipExpired = false;
+      if (chosenPassword) {
+        student.password = chosenPassword;
+        student.tempPassword = chosenPassword;
+        student.rawPassword = chosenPassword;
+      }
+      if (!student.batch || student.isPortalOnly || student.batch_id === 'batch_portal_students') {
+        student.batch = 'Portal Students';
+        student.batch_name = 'Portal Students';
+        student.batch_id = 'batch_portal_students';
+        student.isPortalOnly = true;
+        student.isFreeEnrollment = true;
+        student.enrollmentSource = 'academy_free';
+      }
+      student.feesStatus = 'Paid';
+      student.accessExpiresAt = expiresAt.toISOString();
+      student.membership = {
+        planId: 'monthly',
+        planName: plan.name,
+        invoiceNumber,
+        expiresAt: expiresAt.toISOString()
+      };
+      student.updatedAt = new Date().toISOString();
+    }
+    localDb.saveCollection('students', students);
+
+    // Membership record
+    const membershipRecord = {
+      id: `mem_${Date.now()}`,
+      studentId,
+      email: normEmail,
+      name: name.trim(),
+      phone: String(phone).trim(),
+      planId: 'monthly',
+      planName: plan.name,
+      durationDays: 30,
+      startDate: startDate.toISOString(),
+      expiresAt: expiresAt.toISOString(),
+      paymentId: `free_access_${Date.now()}`,
+      orderId: `free_enroll_${Date.now()}`,
+      amountPaid: 0,
+      invoiceNumber,
+      status: 'active',
+      isFreeEnrollment: true,
+      createdAt: new Date().toISOString()
+    };
+    memberships.push(membershipRecord);
+    localDb.saveCollection('memberships', memberships);
+
+    // Update lead status
+    const freshLeads = localDb.loadCollection('leads');
+    const lead = freshLeads.find(l => l.email === normEmail);
+    if (lead) {
+      lead.status = 'converted_member';
+      lead.portalAccessGranted = true;
+      lead.studentId = studentId;
+      localDb.saveCollection('leads', freshLeads);
+    }
+
+    const portalBaseUrl = resolvePortalBaseUrl(req);
+    const loginUrl = `${portalBaseUrl}/login`;
+
+    // Send Welcome Email
+    const mailResult = await sendWelcomeEmail({
+      studentName: name.trim(),
+      email: normEmail,
+      studentId,
+      tempPassword,
+      membershipName: plan.name,
+      validUntil: expiresAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+      invoiceNumber,
+      paidAmount: 0,
+      paymentId: 'Free Enrollment Access',
+      portalBaseUrl
+    });
+
+    // Clear used OTP
+    paymentOtpCache.delete(normEmail);
+
+    res.json({
+      success: true,
+      message: 'Free portal access activated successfully for 30 days!',
+      studentId,
+      invoiceNumber,
+      email: normEmail,
+      planName: plan.name,
+      expiresAt: expiresAt.toISOString(),
+      loginUrl,
+      emailSent: Boolean(mailResult?.sent)
+    });
+  } catch (err) {
+    console.error('[Membership] Free enrollment error:', err);
+    res.status(500).json({ error: 'Failed to enroll for free portal access: ' + err.message });
   }
 });
 
@@ -1045,8 +1341,8 @@ router.post('/create-order', async (req, res) => {
     }
 
     let basePrice = isWeekly
-      ? (isRenewal ? (plan.renewalPrice || 299) : (plan.promotionalPrice || 113))
-      : 11499;
+      ? (isRenewal ? (plan.renewalPrice || 499) : (plan.promotionalPrice || 499))
+      : 9999;
 
     let couponDiscount = 0;
     if (couponCode) {
@@ -1235,18 +1531,11 @@ router.post('/verify-payment', async (req, res) => {
       }
     }
     let basePrice = isWeekly
-      ? (isRenewal ? (plan.renewalPrice || 299) : (plan.promotionalPrice || 113))
+      ? (isRenewal ? (plan.renewalPrice || 499) : (plan.promotionalPrice || 499))
       : (plan.listedPrice || 35999);
 
     if (planId === 'annual') {
-      const usersCheck = localDb.loadCollection('users');
-      const studentsCheck = localDb.loadCollection('students');
-      const existingUser = usersCheck.find(u => u.email?.toLowerCase() === normEmail);
-      const existingStudent = studentsCheck.find(s => s.email?.toLowerCase() === normEmail);
-      const isQualified = Boolean(existingUser?.hasPassedInternshipExam || existingStudent?.hasPassedInternshipExam || req.body.isQualified);
-      if (isQualified) {
-        basePrice = 11499;
-      }
+      basePrice = 9999;
     }
     let couponDiscount = 0;
     let matchedCoupon = null;
@@ -1455,6 +1744,8 @@ router.post('/verify-payment', async (req, res) => {
         batch_name: 'Portal Students',
         batch_id: 'batch_portal_students',
         isPortalOnly: true,
+        isFreeEnrollment: true,
+        enrollmentSource: 'academy_free',
         salt,
         passwordHash: hash,
         tempPassword,
@@ -1470,6 +1761,9 @@ router.post('/verify-payment', async (req, res) => {
         },
         internshipHubAccess: planId === 'annual',
         hasInternshipHubAccess: planId === 'annual',
+        isYearlyMember: planId === 'annual',
+        isFreeEnrollment: false,
+        enrollmentSource: 'paid_membership',
         createdAt: new Date().toISOString()
       };
       users.push(user);
@@ -1489,13 +1783,17 @@ router.post('/verify-payment', async (req, res) => {
       user.isDeactivated = false;
       user.isMembershipExpired = false;
       user.role = 'student';
-      if (!user.batch) {
+      if (!user.batch || user.isPortalOnly || user.batch_id === 'batch_portal_students') {
         user.batch = 'Portal Students';
         user.batch_name = 'Portal Students';
         user.batch_id = 'batch_portal_students';
         user.isPortalOnly = true;
+        user.isFreeEnrollment = true;
+        user.enrollmentSource = 'academy_free';
       }
       user.portalExpiresAt = expiresAt.toISOString();
+      user.isFreeEnrollment = false;
+      user.enrollmentSource = 'paid_membership';
       user.membership = {
         planId,
         planName: plan.name,
@@ -1507,6 +1805,7 @@ router.post('/verify-payment', async (req, res) => {
       if (planId === 'annual') {
         user.internshipHubAccess = true;
         user.hasInternshipHubAccess = true;
+        user.isYearlyMember = true;
       }
       user.updatedAt = new Date().toISOString();
       tempPassword = chosenPassword || user.tempPassword || user.rawPassword || 'Your chosen password';
@@ -1533,6 +1832,8 @@ router.post('/verify-payment', async (req, res) => {
         batch_name: 'Portal Students',
         batch_id: 'batch_portal_students',
         isPortalOnly: true,
+        isFreeEnrollment: false,
+        enrollmentSource: 'paid_membership',
         feesStatus: 'Paid',
         accessExpiresAt: expiresAt.toISOString(),
         membership: {
@@ -1543,6 +1844,7 @@ router.post('/verify-payment', async (req, res) => {
         },
         internshipHubAccess: planId === 'annual',
         hasInternshipHubAccess: planId === 'annual',
+        isYearlyMember: planId === 'annual',
         createdAt: new Date().toISOString()
       };
       students.push(student);
@@ -1555,13 +1857,17 @@ router.post('/verify-payment', async (req, res) => {
         student.tempPassword = chosenPassword;
         student.rawPassword = chosenPassword;
       }
-      if (!student.batch) {
+      if (!student.batch || student.isPortalOnly || student.batch_id === 'batch_portal_students') {
         student.batch = 'Portal Students';
         student.batch_name = 'Portal Students';
         student.batch_id = 'batch_portal_students';
         student.isPortalOnly = true;
+        student.isFreeEnrollment = true;
+        student.enrollmentSource = 'academy_free';
       }
       student.feesStatus = 'Paid';
+      student.isFreeEnrollment = false;
+      student.enrollmentSource = 'paid_membership';
       student.accessExpiresAt = expiresAt.toISOString();
       student.membership = {
         planId,
@@ -1572,6 +1878,7 @@ router.post('/verify-payment', async (req, res) => {
       if (planId === 'annual') {
         student.internshipHubAccess = true;
         student.hasInternshipHubAccess = true;
+        student.isYearlyMember = true;
       }
       student.updatedAt = new Date().toISOString();
     }
@@ -1609,8 +1916,11 @@ router.post('/verify-payment', async (req, res) => {
       localDb.saveCollection('leads', freshLeads);
     }
 
+    const portalBaseUrl = resolvePortalBaseUrl(req);
+    const loginUrl = `${portalBaseUrl}/login`;
+
     // 8. Send Confirmation & Welcome Email
-    sendWelcomeEmail({
+    const mailResult = await sendWelcomeEmail({
       studentName: name || normEmail.split('@')[0],
       email: normEmail,
       studentId,
@@ -1619,8 +1929,9 @@ router.post('/verify-payment', async (req, res) => {
       validUntil: expiresAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
       invoiceNumber,
       paidAmount,
-      paymentId: razorpay_payment_id || 'Direct Payment'
-    }).catch(e => console.warn('[Membership] Welcome email send error:', e.message));
+      paymentId: razorpay_payment_id || 'Direct Payment',
+      portalBaseUrl
+    });
 
     res.json({
       success: true,
@@ -1630,7 +1941,8 @@ router.post('/verify-payment', async (req, res) => {
       email: normEmail,
       planName: plan.name,
       expiresAt: expiresAt.toISOString(),
-      loginUrl: 'https://levloxstudent.com/login'
+      loginUrl,
+      emailSent: Boolean(mailResult?.sent)
     });
   } catch (err) {
     console.error('[Membership] Payment verification error:', err);
@@ -1639,35 +1951,34 @@ router.post('/verify-payment', async (req, res) => {
 });
 
 // ── EMAIL SENDER HELPER ───────────────────────────────────────────────────────
-async function sendWelcomeEmail({ studentName, email, studentId, tempPassword, membershipName, validUntil, invoiceNumber, paidAmount, paymentId }) {
+async function sendWelcomeEmail({ studentName, email, studentId, tempPassword, membershipName, validUntil, invoiceNumber, paidAmount, paymentId, portalBaseUrl }) {
   try {
-    const nodemailer = require('nodemailer');
-    if (!process.env.MAIL_HOST || !process.env.MAIL_USER) {
-      console.log('[Membership] Mail config missing in .env, skipping real email dispatch.');
-      return;
+    const transporter = getMailTransporter();
+    if (!transporter) {
+      console.warn('[Membership] Mail config missing in .env, skipping welcome email dispatch.');
+      return { sent: false, error: 'SMTP not configured' };
     }
 
-    const transporter = nodemailer.createTransport({
-      host: process.env.MAIL_HOST,
-      port: Number(process.env.MAIL_PORT) || 587,
-      secure: Number(process.env.MAIL_PORT) === 465,
-      auth: {
-        user: process.env.MAIL_USER,
-        pass: process.env.MAIL_PASSWORD
-      }
-    });
+    const baseUrl = (portalBaseUrl || process.env.APP_URL || 'https://www.levloxstudent.com').replace(/\/+$/, '');
+    const loginUrl = `${baseUrl}/login`;
+    const isFree = Number(paidAmount || 0) === 0;
+    const introCopy = isFree
+      ? `Your free <strong>${membershipName}</strong> is now officially active for 30 days! You now have full access to our courses, hands-on projects, recorded sessions, and community support.`
+      : `Your payment has been successfully verified, and your <strong>${membershipName}</strong> is now officially active! You now have full access to our premium courses, hands-on projects, online internships, and interview acceleration resources.`;
+    const summaryHeading = isFree ? '📄 Free Enrollment Summary' : '📄 Payment & Invoice Details';
+    const amountDisplay = isFree ? 'FREE (₹0)' : `₹${Number(paidAmount).toLocaleString('en-IN')}`;
 
     const emailHtml = `
       <div style="font-family: 'Plus Jakarta Sans', Arial, sans-serif; max-width: 620px; margin: 0 auto; background: #0E1726; color: #FFFFFF; border-radius: 16px; overflow: hidden; border: 1px solid #1E293B;">
         <div style="background: linear-gradient(135deg, #101B33 0%, #1E2248 100%); padding: 36px 30px; text-align: center; border-bottom: 2px solid #4568F5;">
           <h1 style="margin: 0; font-size: 26px; font-weight: 800; color: #FFFFFF; letter-spacing: -0.5px;">LEVLOX ACADEMY</h1>
-          <p style="margin: 8px 0 0; color: #94A3B8; font-size: 14px;">Intelligent Learning Experience & IT Career Accelerator</p>
+          <p style="margin: 8px 0 0; color: #94A3B8; font-size: 14px;">Intelligent Learning Experience &amp; IT Career Accelerator</p>
         </div>
         
         <div style="padding: 32px 30px; background: #0F172A;">
           <h2 style="margin: 0 0 16px; font-size: 20px; color: #38BDF8;">Welcome to Levlox Academy, ${studentName}! 🎉</h2>
           <p style="color: #CBD5E1; font-size: 15px; line-height: 1.6; margin-bottom: 24px;">
-            Your payment has been successfully verified, and your <strong>${membershipName}</strong> is now officially active! You now have full access to our premium courses, hands-on projects, online internships, and interview acceleration resources.
+            ${introCopy}
           </p>
 
           <div style="background: #1E293B; border-radius: 12px; padding: 20px; margin-bottom: 24px; border: 1px solid #334155;">
@@ -1675,7 +1986,7 @@ async function sendWelcomeEmail({ studentName, email, studentId, tempPassword, m
             <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
               <tr>
                 <td style="padding: 6px 0; color: #94A3B8; width: 40%;">Portal URL:</td>
-                <td style="padding: 6px 0; color: #FFFFFF;"><a href="https://levloxstudent.com/login" style="color: #38BDF8; text-decoration: none; font-weight: 600;">https://levloxstudent.com/login</a></td>
+                <td style="padding: 6px 0; color: #FFFFFF;"><a href="${loginUrl}" style="color: #38BDF8; text-decoration: none; font-weight: 600;">${loginUrl}</a></td>
               </tr>
               <tr>
                 <td style="padding: 6px 0; color: #94A3B8;">Student ID / Email:</td>
@@ -1697,25 +2008,25 @@ async function sendWelcomeEmail({ studentName, email, studentId, tempPassword, m
           </div>
 
           <div style="background: #131E33; border-radius: 12px; padding: 20px; margin-bottom: 28px; border: 1px solid #23335A;">
-            <h3 style="margin: 0 0 14px; font-size: 15px; text-transform: uppercase; letter-spacing: 0.5px; color: #93C5FD;">📄 Payment & Invoice Details</h3>
+            <h3 style="margin: 0 0 14px; font-size: 15px; text-transform: uppercase; letter-spacing: 0.5px; color: #93C5FD;">${summaryHeading}</h3>
             <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
               <tr>
-                <td style="padding: 5px 0; color: #94A3B8;">Invoice Number:</td>
+                <td style="padding: 5px 0; color: #94A3B8;">Reference Number:</td>
                 <td style="padding: 5px 0; color: #FFFFFF; font-weight: 600;">${invoiceNumber}</td>
               </tr>
               <tr>
                 <td style="padding: 5px 0; color: #94A3B8;">Amount Paid:</td>
-                <td style="padding: 5px 0; color: #10B981; font-weight: 700;">₹${paidAmount.toLocaleString('en-IN')}</td>
+                <td style="padding: 5px 0; color: #10B981; font-weight: 700;">${amountDisplay}</td>
               </tr>
               <tr>
-                <td style="padding: 5px 0; color: #94A3B8;">Payment Ref ID:</td>
+                <td style="padding: 5px 0; color: #94A3B8;">Access Type:</td>
                 <td style="padding: 5px 0; color: #E2E8F0;">${paymentId}</td>
               </tr>
             </table>
           </div>
 
           <div style="text-align: center; margin-bottom: 28px;">
-            <a href="https://levloxstudent.com/login" style="display: inline-block; background: linear-gradient(135deg, #4568F5 0%, #3554D8 100%); color: #FFFFFF; font-weight: 700; font-size: 15px; padding: 14px 36px; border-radius: 10px; text-decoration: none; box-shadow: 0 4px 14px rgba(69, 104, 245, 0.4);">
+            <a href="${loginUrl}" style="display: inline-block; background: linear-gradient(135deg, #4568F5 0%, #3554D8 100%); color: #FFFFFF; font-weight: 700; font-size: 15px; padding: 14px 36px; border-radius: 10px; text-decoration: none; box-shadow: 0 4px 14px rgba(69, 104, 245, 0.4);">
               Go to Student Portal Login →
             </a>
           </div>
@@ -1731,33 +2042,38 @@ async function sendWelcomeEmail({ studentName, email, studentId, tempPassword, m
       </div>
     `;
 
-    await transporter.sendMail({
+    const info = await transporter.sendMail({
       from: `"${process.env.MAIL_FROM_NAME || 'Levlox Academy'}" <${process.env.MAIL_FROM || process.env.MAIL_USER}>`,
       to: email,
-      subject: 'Welcome to Levlox Academy – Your Membership is Activated!',
+      subject: isFree
+        ? 'Welcome to Levlox Academy – Your Free Portal Access is Active!'
+        : 'Welcome to Levlox Academy – Your Membership is Activated!',
+      text: `Welcome to Levlox Academy, ${studentName}! Your ${membershipName} is active until ${validUntil}. Login at ${loginUrl} with email ${email} and password ${tempPassword}.`,
       html: emailHtml
     });
 
-    console.log(`[Membership] Welcome email successfully sent to ${email} (Invoice: ${invoiceNumber})`);
+    console.log(`[Membership] Welcome email successfully sent to ${email} (Ref: ${invoiceNumber})`);
 
     // Notify Admin (levloxtech@gmail.com)
     try {
       await transporter.sendMail({
         from: `"${process.env.MAIL_FROM_NAME || 'Levlox Academy'}" <${process.env.MAIL_FROM || process.env.MAIL_USER}>`,
         to: 'levloxtech@gmail.com',
-        subject: `[New Student Payment] ${studentName} enrolled in ${membershipName} (₹${paidAmount})`,
+        subject: isFree
+          ? `[New Free Enrollment] ${studentName} joined ${membershipName}`
+          : `[New Student Payment] ${studentName} enrolled in ${membershipName} (₹${paidAmount})`,
         html: `
           <div style="font-family: Arial, sans-serif; padding: 20px; background: #f8fafc; color: #1e293b;">
-            <h2 style="color: #2563eb;">New Academy Membership Enrolled! 🎉</h2>
-            <p>A new student has completed payment and activated their account in <strong>Portal Students</strong> batch.</p>
+            <h2 style="color: #2563eb;">${isFree ? 'New Free Portal Enrollment! 🎉' : 'New Academy Membership Enrolled! 🎉'}</h2>
+            <p>${isFree ? 'A new student activated free monthly access in the <strong>Portal Students</strong> batch.' : 'A new student has completed payment and activated their account in <strong>Portal Students</strong> batch.'}</p>
             <ul>
               <li><strong>Student Name:</strong> ${studentName}</li>
               <li><strong>Email:</strong> ${email}</li>
               <li><strong>Student ID / Roll No:</strong> ${studentId}</li>
               <li><strong>Membership Plan:</strong> ${membershipName}</li>
-              <li><strong>Amount Paid:</strong> ₹${paidAmount}</li>
-              <li><strong>Invoice Number:</strong> ${invoiceNumber}</li>
-              <li><strong>Payment ID:</strong> ${paymentId}</li>
+              <li><strong>Amount Paid:</strong> ${amountDisplay}</li>
+              <li><strong>Reference Number:</strong> ${invoiceNumber}</li>
+              <li><strong>Access Type:</strong> ${paymentId}</li>
               <li><strong>Batch Assigned:</strong> Portal Students</li>
               <li><strong>Valid Until:</strong> ${validUntil}</li>
             </ul>
@@ -1768,8 +2084,11 @@ async function sendWelcomeEmail({ studentName, email, studentId, tempPassword, m
     } catch (admErr) {
       console.warn('[Membership] Failed to send admin notification email:', admErr.message);
     }
+
+    return { sent: true, messageId: info.messageId };
   } catch (err) {
     console.error('[Membership] Email sending failed:', err.message);
+    return { sent: false, error: err.message };
   }
 }
 
