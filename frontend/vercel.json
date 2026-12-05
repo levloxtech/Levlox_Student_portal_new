@@ -2,15 +2,15 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://wing-outdoors-adequate-allocated.trycloudflare.com/api/:path*"
+      "destination": "https://rochester-modeling-sunset-ensure.trycloudflare.com/api/:path*"
     },
     {
       "source": "/health",
-      "destination": "https://wing-outdoors-adequate-allocated.trycloudflare.com/health"
+      "destination": "https://rochester-modeling-sunset-ensure.trycloudflare.com/health"
     },
     {
       "source": "/uploads/:path*",
-      "destination": "https://wing-outdoors-adequate-allocated.trycloudflare.com/uploads/:path*"
+      "destination": "https://rochester-modeling-sunset-ensure.trycloudflare.com/uploads/:path*"
     },
     {
       "source": "/(.*)",
