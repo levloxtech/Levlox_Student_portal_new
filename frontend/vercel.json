@@ -2,15 +2,15 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://syndrome-relating-supreme-greensboro.trycloudflare.com/api/:path*"
+      "destination": "https://strategic-mysimon-argued-reference.trycloudflare.com/api/:path*"
     },
     {
       "source": "/health",
-      "destination": "https://syndrome-relating-supreme-greensboro.trycloudflare.com/health"
+      "destination": "https://strategic-mysimon-argued-reference.trycloudflare.com/health"
     },
     {
       "source": "/uploads/:path*",
-      "destination": "https://syndrome-relating-supreme-greensboro.trycloudflare.com/uploads/:path*"
+      "destination": "https://strategic-mysimon-argued-reference.trycloudflare.com/uploads/:path*"
     },
     {
       "source": "/(.*)",
