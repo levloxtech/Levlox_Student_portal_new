@@ -2,15 +2,15 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://strategic-mysimon-argued-reference.trycloudflare.com/api/:path*"
+      "destination": "https://cut-wyoming-compilation-entrance.trycloudflare.com/api/:path*"
     },
     {
       "source": "/health",
-      "destination": "https://strategic-mysimon-argued-reference.trycloudflare.com/health"
+      "destination": "https://cut-wyoming-compilation-entrance.trycloudflare.com/health"
     },
     {
       "source": "/uploads/:path*",
-      "destination": "https://strategic-mysimon-argued-reference.trycloudflare.com/uploads/:path*"
+      "destination": "https://cut-wyoming-compilation-entrance.trycloudflare.com/uploads/:path*"
     },
     {
       "source": "/(.*)",
